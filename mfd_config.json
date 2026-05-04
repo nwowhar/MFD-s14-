@@ -1,0 +1,133 @@
+{
+  "car": {
+    "name": "S14 KOUKI",
+    "engine": "SR20DET"
+  },
+  "theme": "blue",
+  "boost_psi": true,
+  "mode": "GRAPH",
+  "shift_stages": [
+    {
+      "rpm": 5500,
+      "colour": "#00b400"
+    },
+    {
+      "rpm": 6000,
+      "colour": "#00c800"
+    },
+    {
+      "rpm": 6500,
+      "colour": "#00dc00"
+    },
+    {
+      "rpm": 7000,
+      "colour": "#dcc800"
+    },
+    {
+      "rpm": 7200,
+      "colour": "#dcaa00"
+    },
+    {
+      "rpm": 7400,
+      "colour": "#dc5000"
+    },
+    {
+      "rpm": 7600,
+      "colour": "#dc1400"
+    },
+    {
+      "rpm": 7800,
+      "colour": "#ff0000"
+    }
+  ],
+  "gauges": [
+    {
+      "ch": "rpm",
+      "cx_pct": 16.8,
+      "cy_pct": 65.1,
+      "r_pct": 28
+    },
+    {
+      "ch": "speed",
+      "cx_pct": 52.4,
+      "cy_pct": 70.1,
+      "r_pct": 28
+    },
+    {
+      "ch": "gear",
+      "cx_pct": 33.1,
+      "cy_pct": 28.1,
+      "r_pct": 26,
+      "min": 0,
+      "max": 6
+    },
+    {
+      "ch": "coolant",
+      "cx_pct": 66.4,
+      "cy_pct": 23.8,
+      "r_pct": 24
+    }
+  ],
+  "gear": {
+    "x_pct": 50,
+    "y_pct": 75,
+    "sz": 80,
+    "visible": true
+  },
+  "sensors_enabled": {
+    "rpm": true,
+    "boost": true,
+    "coolant": true,
+    "oil_t": true,
+    "oil_p": true,
+    "iat": true,
+    "voltage": true,
+    "afr": true,
+    "target_afr": true,
+    "fuel_p": true,
+    "tps": true,
+    "knock": true
+  },
+  "sensor_warns": {
+    "rpm": {
+      "value": 7000,
+      "dir": "high"
+    },
+    "boost": {
+      "value": 1.35,
+      "dir": "high"
+    },
+    "coolant": {
+      "value": 105,
+      "dir": "high"
+    },
+    "oil_t": {
+      "value": 120,
+      "dir": "high"
+    },
+    "oil_p": {
+      "value": 150,
+      "dir": "low"
+    },
+    "iat": {
+      "value": 65,
+      "dir": "high"
+    },
+    "voltage": {
+      "value": 11.5,
+      "dir": "low"
+    },
+    "knock": {
+      "value": 0.2,
+      "dir": "high"
+    }
+  },
+  "graph_channels": [
+    "rpm",
+    "boost",
+    "coolant",
+    "tps",
+    "oil_p",
+    "oil_t"
+  ]
+}

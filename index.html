@@ -1,0 +1,1559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="theme-color" content="#000000">
+<style>html,body{background:#000!important;cursor:none;margin:0;padding:0;}</style>
+<meta name="viewport" content="width=800, initial-scale=1, user-scalable=no">
+<title>S14 MFD</title>
+<style>
+  @font-face {
+    font-family: 'Orbitron';
+    src: url('Orbitron-VariableFont_wght.ttf') format('truetype');
+    font-weight: 100 900;
+    font-style: normal;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { width:800px; height:480px; overflow:hidden; background:#000; font-family:'Orbitron','Segoe UI',Arial,sans-serif; }
+  canvas { display:block; position:absolute; top:0; left:0; touch-action:none; }
+  #ui { position:absolute; top:0; left:0; width:800px; height:480px; pointer-events:none; }
+  .panel {
+    position:absolute; background:#0a0a08; border-radius:10px;
+    pointer-events:all; display:none;
+  }
+  .panel.visible { display:block; }
+  #sensor-editor { width:440px; padding:20px; top:50%; left:50%; transform:translate(-50%,-50%); border:2px solid #d2a014; z-index:100; }
+  #sensor-config { width:760px; height:440px; padding:16px; top:20px; left:20px; border:2px solid #d2a014; z-index:100; overflow-y:auto; }
+  #settings-panel { width:420px; padding:20px; bottom:60px; left:8px; top:auto; transform:none; border:2px solid #d2a014; z-index:100; }
+  #range-editor { width:380px; padding:20px; top:50%; left:50%; transform:translate(-50%,-50%); border:2px solid #00a0c8; z-index:100; }
+  .panel-title { color:#f5c32d; font-size:13px; letter-spacing:2px; margin-bottom:12px; font-weight:700; }
+  .panel-row { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .panel-label { color:#5f4810; font-size:11px; letter-spacing:1px; min-width:110px; }
+  .btn { padding:8px 16px; border:none; border-radius:6px; cursor:pointer; font-size:12px; font-weight:700; letter-spacing:1px; pointer-events:all; user-select:none; font-family:'Orbitron','Segoe UI',sans-serif; }
+  .btn-gold  { background:#2a1a04; border:1px solid #d2a014; color:#f5c32d; }
+  .btn-gold:active { background:#3a2a08; }
+  .btn-green { background:#0a220a; border:1px solid #28c828; color:#50c850; }
+  .btn-red   { background:#220a0a; border:1px solid #c81414; color:#c84040; }
+  .btn-sel   { background:#d2a014 !important; color:#000 !important; }
+  .btn-lg    { padding:10px 24px; font-size:13px; }
+  .btn-icon  { padding:8px 12px; font-size:16px; }
+  .val-display { background:#050504; border:1px solid #3f2c0c; border-radius:4px; color:#f5c32d; font-size:16px; font-weight:700; padding:6px 14px; min-width:80px; text-align:center; font-family:'Orbitron','Segoe UI',sans-serif; }
+  .ch-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
+  .ch-item { background:#0e0e0a; border:1px solid #2a2208; border-radius:6px; padding:8px 10px; cursor:pointer; pointer-events:all; display:flex; flex-direction:column; gap:3px; }
+  .ch-item.enabled { border-color:#d2a014; background:#1a1004; }
+  .ch-item .ch-name { color:#f5c32d; font-size:12px; font-weight:700; }
+  .ch-item .ch-val  { color:#aaa; font-size:10px; }
+  .ch-item .ch-sig  { font-size:9px; }
+  .ch-item .ch-sig.sim  { color:#00a0dc; }
+  .ch-item .ch-sig.live { color:#00c850; }
+  #backdrop { position:absolute; top:0; left:0; width:800px; height:480px; background:rgba(0,0,0,0.75); z-index:90; display:none; pointer-events:all; }
+  #backdrop.visible { display:block; }
+  #conn { position:absolute; top:8px; right:8px; font-size:10px; color:#333; pointer-events:none; z-index:200; }
+</style>
+</head>
+<body>
+<div id="splash" style="position:fixed;top:0;left:0;width:800px;height:480px;background:#000 url('silvia_splash.gif') center/contain no-repeat;z-index:10000;transition:opacity 1s;"></div>
+<canvas id="c"></canvas>
+<div id="conn">⬤ connecting…</div>
+<div id="backdrop"></div>
+
+<!-- Sensor editor -->
+<div class="panel" id="sensor-editor">
+  <div class="panel-title" id="se-title">SENSOR SLOT</div>
+  <div class="panel-row">
+    <span class="panel-label">CHANNEL</span>
+    <button class="btn btn-gold btn-icon" id="se-prev">&#8249;</button>
+    <span class="val-display" id="se-ch" style="min-width:120px">RPM</span>
+    <button class="btn btn-gold btn-icon" id="se-next">&#8250;</button>
+  </div>
+  <div class="panel-row">
+    <span class="panel-label">WARN VALUE</span>
+    <button class="btn btn-red btn-icon" id="se-wminus">&#8722;</button>
+    <span class="val-display" id="se-wval">7000</span>
+    <button class="btn btn-green btn-icon" id="se-wplus">+</button>
+    <button class="btn btn-red" id="se-woff" style="font-size:11px">OFF</button>
+  </div>
+  <div class="panel-row">
+    <span class="panel-label">DIRECTION</span>
+    <button class="btn btn-gold" id="se-high">HIGH &gt;</button>
+    <button class="btn btn-gold" id="se-low">LOW &lt;</button>
+  </div>
+  <div class="panel-row" style="margin-top:14px; gap:8px; justify-content:flex-end;">
+    <button class="btn btn-red btn-lg" id="se-close">CLOSE</button>
+    <button class="btn btn-green btn-lg" id="se-save">SAVE</button>
+  </div>
+</div>
+
+<!-- Sensor config overlay -->
+<div class="panel" id="sensor-config">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <div class="panel-title">SENSOR CONFIGURATION</div>
+    <button class="btn btn-green" id="sc-done" style="pointer-events:all">DONE</button>
+  </div>
+  <div class="ch-grid" id="ch-grid"></div>
+</div>
+
+<!-- Settings panel -->
+<div class="panel" id="settings-panel">
+  <div class="panel-title">⚙ SETTINGS</div>
+  <div class="panel-row">
+    <span class="panel-label">BOOST UNITS</span>
+    <button class="btn btn-gold" id="st-psi">PSI</button>
+    <button class="btn btn-gold" id="st-bar">BAR</button>
+  </div>
+  <div class="panel-row">
+    <span class="panel-label">PRESS UNITS</span>
+    <button class="btn btn-gold" id="st-pkpa">kPa</button>
+    <button class="btn btn-gold" id="st-ppsi">PSI</button>
+  </div>
+  <div class="panel-row">
+    <span class="panel-label">GAUGE COLOUR</span>
+    <button class="btn btn-gold" id="st-col-prev">&#8249;</button>
+    <span class="val-display" id="st-col-name" style="min-width:90px">GOLD</span>
+    <button class="btn btn-gold" id="st-col-next">&#8250;</button>
+  </div>
+  <div class="panel-row">
+    <span class="panel-label">PEAKS</span>
+    <button class="btn btn-red" id="st-peaks">RESET PEAKS</button>
+  </div>
+  <div class="panel-row" style="justify-content:flex-end;margin-top:10px;">
+    <button class="btn btn-green btn-lg" id="st-close">CLOSE</button>
+  </div>
+</div>
+
+<!-- Zone editor panel -->
+<div class="panel" id="zone-editor" style="width:440px;padding:20px;top:50%;left:50%;transform:translate(-50%,-50%);border:2px solid #00c850;z-index:100;">
+  <div class="panel-title" id="ze-title" style="color:#00c850;">COLOUR ZONES</div>
+  <div style="color:#5f4810;font-size:10px;margin-bottom:12px;">Set the thresholds between green / yellow / red zones</div>
+  <div class="panel-row">
+    <div style="width:14px;height:14px;background:#00c850;border-radius:3px;flex-shrink:0"></div>
+    <span class="panel-label">GREEN → YELLOW</span>
+    <button class="btn btn-gold btn-icon" id="ze-b1minus">&#8722;</button>
+    <span class="val-display" id="ze-b1" style="min-width:90px">85</span>
+    <button class="btn btn-gold btn-icon" id="ze-b1plus">+</button>
+  </div>
+  <div class="panel-row">
+    <div style="width:14px;height:14px;background:#c8b400;border-radius:3px;flex-shrink:0"></div>
+    <span class="panel-label">YELLOW → RED</span>
+    <button class="btn btn-gold btn-icon" id="ze-b2minus">&#8722;</button>
+    <span class="val-display" id="ze-b2" style="min-width:90px">100</span>
+    <button class="btn btn-gold btn-icon" id="ze-b2plus">+</button>
+  </div>
+  <div style="color:#5f4810;font-size:9px;margin-top:4px;margin-bottom:12px;" id="ze-note"></div>
+  <div class="panel-row" style="gap:8px;justify-content:flex-end;">
+    <button class="btn btn-red" id="ze-reset">RESET</button>
+    <button class="btn btn-green btn-lg" id="ze-save">SAVE</button>
+  </div>
+</div>
+
+<!-- Range editor -->
+<div class="panel" id="range-editor">
+  <div class="panel-title" id="re-title" style="color:#00c8f0;">GAUGE RANGE</div>
+  <div class="panel-row">
+    <span class="panel-label">MIN</span>
+    <button class="btn btn-gold btn-icon" id="re-minminus">&#8722;</button>
+    <span class="val-display" id="re-min" style="min-width:90px">0</span>
+    <button class="btn btn-gold btn-icon" id="re-minplus">+</button>
+  </div>
+  <div class="panel-row">
+    <span class="panel-label">MAX</span>
+    <button class="btn btn-gold btn-icon" id="re-maxminus">&#8722;</button>
+    <span class="val-display" id="re-max" style="min-width:90px">100</span>
+    <button class="btn btn-gold btn-icon" id="re-maxplus">+</button>
+  </div>
+  <div class="panel-row" style="margin-top:10px;gap:8px;justify-content:flex-end;">
+    <button class="btn btn-red" id="re-reset">RESET</button>
+    <button class="btn btn-green btn-lg" id="re-save">SAVE</button>
+  </div>
+</div>
+
+<script>
+// ─── CONSTANTS ────────────────────────────────────────────────────────────────
+const W = 800, H = 480;
+const WS_URL = 'ws://localhost:8765';
+const RECONNECT_MS = 2000;
+
+const ALL_CH = ['rpm','tps','boost','coolant','oil_p','oil_t','iat','lambda',
+                'afr','target_afr','fuel_p','voltage','speed','gear','knock','ethanol','odo'];
+
+const CH_DEF = {
+  rpm:       {label:'RPM',       min:0,     max:8000,  unit:'',     fmt:0, tick:1000, mt:500,  wstep:100  },
+  tps:       {label:'THROTTLE',  min:0,     max:100,   unit:'%',    fmt:0, tick:20,   mt:10,   wstep:1    },
+  boost:     {label:'BOOST',     min:-0.07, max:1.38,  unit:' psi', fmt:1, tick:5,    mt:1,    wstep:0.07 },
+  coolant:   {label:'W-TEMP',    min:40,    max:130,   unit:'°',    fmt:0, tick:20,   mt:10,   wstep:1    },
+  oil_p:     {label:'OIL-PRESS', min:0,     max:700,   unit:' kPa', fmt:0, tick:100,  mt:50,   wstep:10   },
+  oil_t:     {label:'OIL-TEMP',  min:40,    max:140,   unit:'°',    fmt:0, tick:20,   mt:10,   wstep:1    },
+  iat:       {label:'INT-TEMP',  min:0,     max:80,    unit:'°',    fmt:0, tick:20,   mt:10,   wstep:1    },
+  lambda:    {label:'LAMBDA',    min:0.7,   max:1.3,   unit:'',     fmt:3, tick:0.1,  mt:0.05, wstep:0.01 },
+  afr:       {label:'AFR ACT',   min:10,    max:16,    unit:'',     fmt:2, tick:1,    mt:0.5,  wstep:0.1  },
+  target_afr:{label:'AFR TGT',   min:10,    max:16,    unit:'',     fmt:2, tick:1,    mt:0.5,  wstep:0.1  },
+  fuel_p:    {label:'FUEL-PRES', min:200,   max:500,   unit:' kPa', fmt:0, tick:50,   mt:25,   wstep:10   },
+  voltage:   {label:'VOLT',      min:10,    max:16,    unit:'V',    fmt:1, tick:1,    mt:0.5,  wstep:0.1  },
+  speed:     {label:'SPEED',     min:0,     max:260,   unit:' km/h',fmt:0, tick:20,   mt:10,   wstep:5    },
+  gear:      {label:'GEAR',      min:0,     max:6,     unit:'',     fmt:0, tick:1,    mt:null, wstep:1    },
+  knock:     {label:'KNOCK',     min:0,     max:1,     unit:'',     fmt:2, tick:0.2,  mt:0.1,  wstep:0.05 },
+  ethanol:   {label:'ETHANOL',   min:0,     max:100,   unit:'%',    fmt:0, tick:20,   mt:10,   wstep:1    },
+  odo:       {label:'ODO',       min:0,     max:999999,unit:' km',  fmt:0, tick:10000,mt:null, wstep:100  },
+};
+
+// Default colour zones — overridden by gaugeZones user config
+// All thresholds in NATIVE units (kPa for pressures, °C for temps)
+const DEFAULT_ZONES = {
+  coolant: [{from:40,to:85,col:'#00c850'},{from:85,to:100,col:'#c8b400'},{from:100,to:130,col:'#cc2020'}],
+  oil_t:   [{from:40,to:90,col:'#00c850'},{from:90,to:110,col:'#c8b400'},{from:110,to:140,col:'#cc2020'}],
+  oil_p:   [{from:0,to:150,col:'#cc2020'},{from:150,to:250,col:'#c8b400'},{from:250,to:700,col:'#00c850'}],
+  fuel_p:  [{from:200,to:250,col:'#cc2020'},{from:250,to:300,col:'#c8b400'},{from:300,to:500,col:'#00c850'}],
+};
+
+function getZones(ch) {
+  return gaugeZones[ch] || DEFAULT_ZONES[ch] || null;
+}
+
+// Channels with zone-capable displays
+const ZONE_CHS = new Set(['coolant','oil_t','oil_p','fuel_p']);
+
+// Channels rendered as plain number boxes
+const NUMBER_BOX_CH = new Set(['voltage','odo']);
+
+const THEMES = {
+  gold:   {arc:'#d2a014', act:'#f5c32d', ndl:'#dc1414', dim:'#1a0e02'},
+  blue:   {arc:'#0078c8', act:'#00c8f0', ndl:'#dc5000', dim:'#000a14'},
+  green:  {arc:'#009650', act:'#00dc6e', ndl:'#dc1414', dim:'#001408'},
+  purple: {arc:'#8c00b4', act:'#dc00f0', ndl:'#dc5000', dim:'#0a0014'},
+  orange: {arc:'#b45000', act:'#f08200', ndl:'#dc1414', dim:'#140800'},
+  teal:   {arc:'#00a0a0', act:'#00dce6', ndl:'#dc1414', dim:'#001414'},
+  white:  {arc:'#a0a0b4', act:'#e6e6f0', ndl:'#dc1414', dim:'#0a0a10'},
+};
+const THEMES_ORDER = Object.keys(THEMES);
+
+const GRAPH_COLS = ['#00d282','#dca000','#50a0ff','#dc50dc','#ff6432','#3cdcdc','#b4dc3c','#dc3c64'];
+const LAMBDA_WINDOW = 0.05;
+
+// Fuel pressure peak hold
+const FUEL_PEAK_HOLD = 15;
+const FUEL_PULL_TPS  = 60;
+
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let ws = null, wsReady = false;
+let liveData = {}, peakData = {}, warnData = {};
+// Smoothed display values — lerp toward liveData each frame
+// Higher = snappier, lower = smoother. 0.12 feels analog at 60fps
+const SMOOTH = 0.12;
+let smoothData = {};
+let cfg = null;
+let mode = 'GAUGES';
+let themeName = 'gold';
+let boostPsi = true;
+let selGi = -1, selGear = false;
+let gauges = [];
+let gear = {x:400, y:360, sz:80, visible:true};
+let sensorEnabled = {};
+let sensorWarns = {};
+let graphChannels = ['rpm','boost','coolant'];
+let gaugeRanges = {};
+let gaugeZones = {};
+let pressurePsi = false;  // converts oil_p and fuel_p from kPa to PSI
+let history = {};
+let HIST_LEN = 300;
+ALL_CH.forEach(ch => { history[ch] = []; });
+
+let dragGi = -1, dragOx = 0, dragOy = 0, dragMoved = false;
+let gearDragging = false, gearOx = 0, gearOy = 0;
+let touchStart = null, touchStartTime = 0;
+const DRAG_THRESH = 10;
+
+let flashOn = true;
+setInterval(() => { flashOn = !flashOn; }, 125);
+
+let fuelPeakMin = null, fuelPeakMax = null;
+let fuelPeakTimer = 0;
+
+let seSlot = -1, seChIdx = 0, seWarn = null, seWarnDir = 'high';
+let reGi = -1, reMin = 0, reMax = 100, reStep = 1;
+let zeGi = -1, zeCh = null;  // zone editor state
+let sensorHitboxes = [];
+
+// ─── WEBSOCKET ────────────────────────────────────────────────────────────────
+function connect() {
+  ws = new WebSocket(WS_URL);
+  ws.onopen = () => {
+    wsReady = true;
+    document.getElementById('conn').style.color = '#00c850';
+    document.getElementById('conn').textContent = '⬤ live';
+    ws.send(JSON.stringify({type:'get_config'}));
+  };
+  ws.onclose = () => {
+    wsReady = false;
+    document.getElementById('conn').style.color = '#c81414';
+    document.getElementById('conn').textContent = '⬤ offline';
+    setTimeout(connect, RECONNECT_MS);
+  };
+  ws.onerror = () => {};
+  ws.onmessage = e => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'data') {
+      liveData = msg.data;
+      peakData = msg.peak;
+      warnData = msg.warns;
+      const tps = liveData.tps || 0;
+      const fp  = liveData.fuel_p || 0;
+      if (tps >= FUEL_PULL_TPS) {
+        if (fuelPeakMin === null || fp < fuelPeakMin) fuelPeakMin = fp;
+        if (fuelPeakMax === null || fp > fuelPeakMax) fuelPeakMax = fp;
+        fuelPeakTimer = FUEL_PEAK_HOLD;
+      } else if (fuelPeakTimer > 0) {
+        fuelPeakTimer -= 1/20;
+        if (fuelPeakTimer <= 0) { fuelPeakMin = null; fuelPeakMax = null; fuelPeakTimer = 0; }
+      }
+      ALL_CH.forEach(ch => {
+        if (liveData[ch] !== undefined) {
+          history[ch].push(liveData[ch]);
+          if (history[ch].length > HIST_LEN) history[ch].shift();
+        }
+      });
+    } else if (msg.type === 'config') {
+      applyConfig(msg.config);
+    } else if (msg.type === 'peaks_reset') {
+      peakData = {};
+    }
+  };
+}
+
+// ─── CONFIG ───────────────────────────────────────────────────────────────────
+function applyConfig(c) {
+  cfg = c;
+  themeName     = c.theme    || 'gold';
+  boostPsi      = c.boost_psi !== undefined ? c.boost_psi : true;
+  pressurePsi   = c.pressure_psi || false;
+  mode          = c.mode     || 'GAUGES';
+  gauges        = JSON.parse(JSON.stringify(c.gauges || []));
+  gear          = JSON.parse(JSON.stringify(c.gear   || {x:400,y:360,sz:80,visible:true}));
+  sensorEnabled = Object.assign({}, c.sensors_enabled || {});
+  sensorWarns   = JSON.parse(JSON.stringify(c.sensor_warns || {}));
+  graphChannels = JSON.parse(JSON.stringify(c.graph_channels || ['rpm','boost','coolant']));
+  gaugeRanges   = JSON.parse(JSON.stringify(c.gauge_ranges || {}));
+  gaugeZones    = JSON.parse(JSON.stringify(c.gauge_zones || {}));
+  updateSensorConfigGrid();
+}
+
+function saveLayout() {
+  sendConfig({
+    theme:themeName, boost_psi:boostPsi, pressure_psi:pressurePsi, mode,
+    gauges, gear, sensors_enabled:sensorEnabled,
+    sensor_warns:sensorWarns, graph_channels:graphChannels,
+    gauge_ranges:gaugeRanges, gauge_zones:gaugeZones,
+  });
+}
+
+function sendConfig(update) {
+  if (wsReady) ws.send(JSON.stringify({type:'save_config', config:update}));
+}
+
+// ─── FORMAT ───────────────────────────────────────────────────────────────────
+function fmtVal(ch, v) {
+  if (v === undefined || v === null) return '—';
+  const d = CH_DEF[ch] || {};
+  const f = d.fmt ?? 0;
+  if (ch === 'boost') {
+    if (boostPsi) return (v*14.5038).toFixed(1)+' psi';
+    return v.toFixed(2)+' bar';
+  }
+  if ((ch === 'oil_p' || ch === 'fuel_p') && pressurePsi) {
+    return (v/6.895).toFixed(1)+' psi';
+  }
+  if (ch === 'coolant' || ch === 'oil_t' || ch === 'iat') return `${Math.round(v)}°`;
+  if (ch === 'gear') return String(Math.round(v));
+  return v.toFixed(f) + (d.unit||'');
+}
+
+function theme() { return THEMES[themeName] || THEMES.gold; }
+
+// ─── CANVAS ───────────────────────────────────────────────────────────────────
+const canvas = document.getElementById('c');
+canvas.width = W; canvas.height = H;
+const ctx = canvas.getContext('2d');
+ctx.fillStyle = '#000';
+ctx.fillRect(0, 0, W, H);
+
+// ─── DRAWING HELPERS ──────────────────────────────────────────────────────────
+function val2angle(v, vmin, vmax, startA, spanA) {
+  const frac = Math.max(0, Math.min(1, (v - vmin) / (vmax - vmin)));
+  return startA + frac * spanA;
+}
+
+function arcSegments(cx, cy, rIn, rOut, startA, endA, col, nSegs=60) {
+  if (endA <= startA) return;
+  const span = endA - startA;
+  const segSpan = span / nSegs;
+  const gap = segSpan * 0.14;
+  ctx.fillStyle = col;
+  for (let i = 0; i < nSegs; i++) {
+    const a0 = startA + i*segSpan + gap/2;
+    const a1 = a0 + segSpan - gap;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rOut, a0, a1);
+    ctx.arc(cx, cy, rIn,  a1, a0, true);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+// ─── NUMBER BOX ───────────────────────────────────────────────────────────────
+function drawNumberBox(g, rawVal, selected) {
+  const cx = g.cx_pct/100*W, cy = g.cy_pct/100*H;
+  const R  = g.r_pct/100*Math.min(W,H);
+  const ch = g.ch, d = CH_DEF[ch]||{}, t = theme();
+  const bw = R*1.8, bh = R*1.1;
+  const bx = cx-bw/2, by = cy-bh/2;
+  if (selected) {
+    ctx.strokeStyle='#00b4ff'; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.roundRect(bx-4,by-4,bw+8,bh+8,12); ctx.stroke();
+  }
+  ctx.fillStyle='#08080a';
+  ctx.beginPath(); ctx.roundRect(bx,by,bw,bh,10); ctx.fill();
+  ctx.strokeStyle=t.arc; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.roundRect(bx,by,bw,bh,10); ctx.stroke();
+  const fsz = Math.max(18,Math.min(36,Math.round(R*0.32)));
+  const warned = warnData[ch] && flashOn;
+  ctx.fillStyle = warned ? '#ff4040' : '#f0f0f0';
+  ctx.font=`700 ${fsz}px 'Orbitron','Segoe UI'`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(fmtVal(ch,rawVal), cx, cy-bh*0.1);
+  ctx.fillStyle=t.arc+'99';
+  ctx.font=`${Math.max(8,Math.round(R*0.1))}px 'Orbitron','Segoe UI'`;
+  ctx.fillText(d.label||ch.toUpperCase(), cx, cy+bh*0.35);
+}
+
+// ─── ARC GAUGE ────────────────────────────────────────────────────────────────
+const ST = 2.618, SP = 5.236;
+
+// Gauge styles: 0=Default (segments), 1=Trust (clean needle), 2=Prosport (gradient arc)
+function drawGauge(g, rawVal, selected) {
+  const ch = g.ch;
+  if (NUMBER_BOX_CH.has(ch)) { drawNumberBox(g, rawVal, selected); return; }
+
+  const cx = g.cx_pct/100*W, cy = g.cy_pct/100*H;
+  const R  = g.r_pct/100*Math.min(W,H);
+  const d  = CH_DEF[ch]||{min:0,max:100,tick:10};
+  const t  = theme();
+  const style = g.style||0;
+
+  // Proportional geometry — everything scales with R
+  const AO  = R*0.950;  // arc outer edge
+  const AI  = R*0.790;  // arc inner edge
+  const AFO = R*0.940;  // active fill outer
+  const AFI = R*0.800;  // active fill inner
+  const TO  = R*0.780;  // tick outer (just inside arc)
+  const TI  = R*0.660;  // major tick inner
+  const TIM = R*0.720;  // minor tick inner
+  const TL  = R*0.560;  // tick label radius
+  const SEP = R*0.785;  // separator ring
+
+  const rng = gaugeRanges[ch]||{};
+  let vmin = rng.min!==undefined ? rng.min : d.min;
+  let vmax = rng.max!==undefined ? rng.max : d.max;
+  let val=rawVal, ts=d.tick, ms=d.mt;
+
+  if (ch==='boost'&&boostPsi) {
+    val=rawVal*14.5038; vmin=vmin*14.5038; vmax=vmax*14.5038; ts=5; ms=1;
+  } else if ((ch==='oil_p'||ch==='fuel_p')&&pressurePsi) {
+    val=rawVal/6.895; vmin=vmin/6.895; vmax=vmax/6.895;
+    ts=Math.round((vmax-vmin)/6); ms=null;
+  }
+
+  let warnVal=null, warnDir='high';
+  if (sensorWarns[ch]) {
+    warnVal=sensorWarns[ch].value; warnDir=sensorWarns[ch].dir||'high';
+    if (ch==='boost'&&boostPsi&&warnVal!==null) warnVal*=14.5038;
+    if ((ch==='oil_p'||ch==='fuel_p')&&pressurePsi&&warnVal!==null) warnVal/=6.895;
+  }
+  const rl = (ch==='rpm'&&warnVal!==null) ? warnVal : null;
+  const rlAng  = rl ? val2angle(rl,vmin,vmax,ST,SP) : ST+SP;
+  const curAng = val2angle(val,vmin,vmax,ST,SP);
+  const exceeded = warnVal!==null && ((warnDir==='high'&&rawVal>=(sensorWarns[ch]?.value||Infinity))||(warnDir==='low'&&rawVal<=(sensorWarns[ch]?.value||0)));
+
+  // Selection ring
+  if (selected) {
+    ctx.beginPath(); ctx.arc(cx,cy,R+10,0,Math.PI*2);
+    ctx.strokeStyle='#00b4ff'; ctx.lineWidth=3; ctx.stroke();
+  }
+
+  // ── BEZEL ────────────────────────────────────────────────────────────────────
+  const bev=ctx.createRadialGradient(cx,cy,R-2,cx,cy,R+7);
+  bev.addColorStop(0, style===1?'#1a1a1a':'#1a1808');
+  bev.addColorStop(1, style===1?'#080808':'#0a0a06');
+  ctx.beginPath(); ctx.arc(cx,cy,R+7,0,Math.PI*2); ctx.fillStyle=bev; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx,cy,R+2,0,Math.PI*2);
+  ctx.strokeStyle=style===1?'#333':'#2a2210'; ctx.lineWidth=2; ctx.stroke();
+
+  // ── FACE ─────────────────────────────────────────────────────────────────────
+  const face=ctx.createRadialGradient(cx,cy-R*0.2,R*0.1,cx,cy,R);
+  if (style===1) {
+    face.addColorStop(0,'#1e1e1e'); face.addColorStop(1,'#060606');
+  } else if (style===2) {
+    face.addColorStop(0,'#1c1008'); face.addColorStop(1,'#060402');
+  } else {
+    face.addColorStop(0,'#1a1810'); face.addColorStop(1,'#080806');
+  }
+  ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2); ctx.fillStyle=face; ctx.fill();
+
+  // ── ARC BAND ─────────────────────────────────────────────────────────────────
+  const zones = getZones(ch);
+
+  if (style===1) {
+    // Trust: outer ring track — coloured by zones if available
+    if (zones) {
+      zones.forEach(z=>{
+        let zFrom=z.from, zTo=z.to;
+        if ((ch==='oil_p'||ch==='fuel_p')&&pressurePsi){zFrom/=6.895;zTo/=6.895;}
+        ctx.beginPath(); ctx.arc(cx,cy,AO,val2angle(zFrom,vmin,vmax,ST,SP),val2angle(zTo,vmin,vmax,ST,SP));
+        ctx.strokeStyle=z.col+'55'; ctx.lineWidth=R*0.04; ctx.stroke();
+      });
+    } else {
+      ctx.beginPath(); ctx.arc(cx,cy,AO,ST,ST+SP);
+      ctx.strokeStyle='#333'; ctx.lineWidth=R*0.04; ctx.stroke();
+    }
+  } else if (style===2) {
+    // Prosport: solid arc, zone-coloured if available
+    if (zones) {
+      zones.forEach(z=>{
+        let zFrom=z.from, zTo=z.to;
+        if ((ch==='oil_p'||ch==='fuel_p')&&pressurePsi){zFrom/=6.895;zTo/=6.895;}
+        ctx.save();
+        ctx.beginPath(); ctx.arc(cx,cy,(AO+AI)/2,val2angle(zFrom,vmin,vmax,ST,SP),val2angle(zTo,vmin,vmax,ST,SP));
+        ctx.strokeStyle=z.col+'55'; ctx.lineWidth=AO-AI; ctx.stroke();
+        ctx.restore();
+      });
+    } else {
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx,cy,(AO+AI)/2,ST,ST+SP);
+      ctx.strokeStyle=t.arc+'55'; ctx.lineWidth=AO-AI; ctx.stroke();
+      ctx.restore();
+    }
+  } else {
+    // Default: segmented arc band
+    if (zones) {
+      zones.forEach(z=>{
+        let zFrom=z.from, zTo=z.to;
+        if ((ch==='oil_p'||ch==='fuel_p')&&pressurePsi){zFrom/=6.895;zTo/=6.895;}
+        arcSegments(cx,cy,AI,AO,val2angle(zFrom,vmin,vmax,ST,SP),val2angle(zTo,vmin,vmax,ST,SP),z.col+'44');
+      });
+    } else {
+      arcSegments(cx,cy,AI,AO,ST,ST+SP,t.dim);
+      arcSegments(cx,cy,AI,AO,ST,rlAng,t.arc);
+    }
+  }
+
+  // Redline zone (default/prosport only — Trust uses tick colour)
+  if (rl && style!==1) {
+    arcSegments(cx,cy,AI,AO,rlAng,ST+SP,'#991010');
+    ctx.beginPath(); ctx.arc(cx,cy,(AI+AO)/2,rlAng,ST+SP);
+    ctx.strokeStyle='#cc2020'; ctx.lineWidth=2; ctx.stroke();
+  }
+
+  // ── ACTIVE FILL ───────────────────────────────────────────────────────────────
+  if (val>vmin) {
+    const fillEnd=rl?Math.min(curAng,rlAng):curAng;
+    if (fillEnd>ST) {
+      let fillCol;
+      if (zones){
+        const cz=zones.find(z=>rawVal>=z.from&&rawVal<z.to)||zones[zones.length-1];
+        fillCol=exceeded&&flashOn?'#cc1010':cz.col;
+      } else {
+        fillCol=exceeded&&flashOn?'#cc1010':t.act;
+      }
+      if (style===1) {
+        // Trust: thin bright arc line
+        ctx.save();
+        ctx.beginPath(); ctx.arc(cx,cy,AO*0.97,ST,fillEnd);
+        ctx.strokeStyle=fillCol; ctx.lineWidth=R*0.03; ctx.stroke();
+        ctx.restore();
+      } else if (style===2) {
+        // Prosport: bright solid arc
+        ctx.save();
+        ctx.beginPath(); ctx.arc(cx,cy,(AO+AI)/2,ST,fillEnd);
+        ctx.strokeStyle=fillCol; ctx.lineWidth=AO-AI; ctx.stroke();
+        ctx.restore();
+      } else {
+        arcSegments(cx,cy,AFI,AFO,ST,fillEnd,fillCol);
+      }
+    }
+  }
+
+  // Warn marker line
+  if (warnVal!==null&&ch!=='rpm') {
+    const wa=val2angle(warnVal,vmin,vmax,ST,SP);
+    ctx.beginPath();
+    ctx.moveTo(cx+AFI*Math.cos(wa),cy+AFI*Math.sin(wa));
+    ctx.lineTo(cx+AFO*Math.cos(wa),cy+AFO*Math.sin(wa));
+    ctx.strokeStyle='#dc8c00'; ctx.lineWidth=3; ctx.stroke();
+  }
+
+  // Boost peak tab
+  if (ch==='boost') {
+    const pkVal=boostPsi?(peakData['boost']||rawVal)*14.5038:(peakData['boost']||rawVal);
+    const pkAng=val2angle(pkVal,vmin,vmax,ST,SP);
+    ctx.beginPath();
+    ctx.moveTo(cx+(R-R*0.04)*Math.cos(pkAng),cy+(R-R*0.04)*Math.sin(pkAng));
+    ctx.lineTo(cx+(R+R*0.06)*Math.cos(pkAng),cy+(R+R*0.06)*Math.sin(pkAng));
+    ctx.strokeStyle='#ff3232'; ctx.lineWidth=Math.max(2,R*0.025); ctx.stroke();
+  }
+
+  // Fuel pressure peak hold tab
+  if (ch==='fuel_p'&&fuelPeakMin!==null) {
+    const fpDisp=pressurePsi?fuelPeakMin/6.895:fuelPeakMin;
+    const fpAng=val2angle(fpDisp,vmin,vmax,ST,SP);
+    const tabCol=fuelPeakMin<(sensorWarns.fuel_p?.value||250)?'#cc1010':'#00c850';
+    ctx.beginPath();
+    ctx.moveTo(cx+(R-R*0.04)*Math.cos(fpAng),cy+(R-R*0.04)*Math.sin(fpAng));
+    ctx.lineTo(cx+(R+R*0.06)*Math.cos(fpAng),cy+(R+R*0.06)*Math.sin(fpAng));
+    ctx.strokeStyle=tabCol; ctx.lineWidth=Math.max(2,R*0.025); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx,cy,R+R*0.05,ST,ST+SP*(fuelPeakTimer/FUEL_PEAK_HOLD));
+    ctx.strokeStyle=tabCol+'66'; ctx.lineWidth=2; ctx.stroke();
+  }
+
+  // Separator ring
+  ctx.beginPath(); ctx.arc(cx,cy,SEP,ST,ST+SP);
+  ctx.strokeStyle='#1a1808'; ctx.lineWidth=1; ctx.stroke();
+
+  // ── TICK MARKS ────────────────────────────────────────────────────────────────
+  if (ts&&ts>0) {
+    const span=vmax-vmin;
+    const adjTs=(span/ts>12)?span/10:ts;
+    let v=Math.ceil(vmin/adjTs)*adjTs;
+    if (v>vmin+adjTs*0.05) v-=adjTs;
+    while (v<=vmax+0.001) {
+      const ang=val2angle(v,vmin,vmax,ST,SP);
+      const isRed=rl&&v>=rl;
+      const tickCol=isRed?'#cc2020':(zones?'#aaa':(style===1?'#ccc':t.act));
+
+      if (style===1) {
+        // Trust: triangular/diamond major marks — coloured by zone
+        let tickCol2=tickCol;
+        if (zones) {
+          const z=zones.find(z2=>v>=z2.from&&v<z2.to)||zones[zones.length-1];
+          tickCol2=z?z.col:tickCol;
+        }
+        const tx=cx+TO*Math.cos(ang), ty=cy+TO*Math.sin(ang);
+        const tx2=cx+TI*Math.cos(ang), ty2=cy+TI*Math.sin(ang);
+        const pw=R*0.025;
+        const perp=ang+Math.PI/2;
+        ctx.beginPath();
+        ctx.moveTo(tx,ty);
+        ctx.lineTo(tx2+pw*Math.cos(perp),ty2+pw*Math.sin(perp));
+        ctx.lineTo(tx2-pw*Math.cos(perp),ty2-pw*Math.sin(perp));
+        ctx.closePath();
+        ctx.fillStyle=tickCol2; ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(cx+TO*Math.cos(ang),cy+TO*Math.sin(ang));
+        ctx.lineTo(cx+TI*Math.cos(ang),cy+TI*Math.sin(ang));
+        ctx.strokeStyle=tickCol;
+        ctx.lineWidth=Math.max(1,R*0.015); ctx.stroke();
+      }
+
+      // Label
+      const fsz=Math.max(8,Math.min(13,Math.round(R*0.085)));
+      const lx=cx+TL*Math.cos(ang), ly=cy+TL*Math.sin(ang);
+      ctx.fillStyle=isRed?'#cc2020':(zones?'#ccc':(style===1?'#ddd':t.act));
+      ctx.font=`700 ${fsz}px 'Orbitron','Segoe UI'`;
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      let lbl;
+      if (ch==='boost'&&boostPsi) lbl=v.toFixed(0);
+      else if ((ch==='oil_p'||ch==='fuel_p')&&pressurePsi) lbl=v.toFixed(0);
+      else if (vmax>=5000) lbl=String(Math.round(v/1000));
+      else if (adjTs<1) lbl=v.toFixed(1);
+      else lbl=String(Math.round(v));
+      ctx.fillText(lbl,lx,ly);
+      v+=adjTs;
+    }
+
+    // Minor ticks
+    if (ms) {
+      v=vmin;
+      while (v<=vmax+0.001) {
+        if (Math.abs((v-vmin)%adjTs)>ms*0.4) {
+          const ang=val2angle(v,vmin,vmax,ST,SP);
+          ctx.beginPath();
+          ctx.moveTo(cx+TO*Math.cos(ang),cy+TO*Math.sin(ang));
+          ctx.lineTo(cx+TIM*Math.cos(ang),cy+TIM*Math.sin(ang));
+          ctx.strokeStyle=style===1?'#444':t.dim;
+          ctx.lineWidth=1; ctx.stroke();
+        }
+        v+=ms;
+      }
+    }
+  }
+
+  // ── POINTER / NEEDLE ─────────────────────────────────────────────────────────
+  if (val>vmin) {
+    const fillEnd=rl?Math.min(curAng,rlAng):curAng;
+
+    if (style===1) {
+      // Trust: analogue needle — thin red with white tip
+      const nLen=TO*0.92;
+      const tail=nLen*0.18;
+      const nx=cx+nLen*Math.cos(fillEnd), ny=cy+nLen*Math.sin(fillEnd);
+      const tx=cx-tail*Math.cos(fillEnd), ty=cy-tail*Math.sin(fillEnd);
+      ctx.save();
+      ctx.shadowColor='#ff4040'; ctx.shadowBlur=8;
+      ctx.beginPath(); ctx.moveTo(tx,ty); ctx.lineTo(nx,ny);
+      ctx.strokeStyle='#ff3030'; ctx.lineWidth=Math.max(2,R*0.022); ctx.lineCap='round'; ctx.stroke();
+      ctx.restore();
+      // White tip
+      const tipLen=nLen*0.15;
+      ctx.beginPath();
+      ctx.moveTo(cx+(nLen-tipLen)*Math.cos(fillEnd),cy+(nLen-tipLen)*Math.sin(fillEnd));
+      ctx.lineTo(nx,ny);
+      ctx.strokeStyle='#ffffff'; ctx.lineWidth=Math.max(1,R*0.012); ctx.stroke();
+    } else {
+      // Default/Prosport: digital segment pointer
+      const ptrSpan=(SP/60)*1.5, ptrStart=Math.max(ST,fillEnd-ptrSpan);
+      ctx.save(); ctx.shadowColor=t.act; ctx.shadowBlur=10;
+      arcSegments(cx,cy,AI,AO,ptrStart,fillEnd,t.act,6);
+      ctx.restore();
+      ctx.beginPath();
+      ctx.moveTo(cx+AI*Math.cos(fillEnd),cy+AI*Math.sin(fillEnd));
+      ctx.lineTo(cx+AO*Math.cos(fillEnd),cy+AO*Math.sin(fillEnd));
+      ctx.strokeStyle='#ffffff'; ctx.lineWidth=2; ctx.stroke();
+    }
+  }
+
+  // Hub
+  const hubR=Math.max(4,R*0.05);
+  ctx.beginPath(); ctx.arc(cx,cy,hubR,0,Math.PI*2);
+  ctx.fillStyle=style===1?'#1a1a1a':'#0c0c0a'; ctx.fill();
+  ctx.strokeStyle=style===1?'#555':(t.arc+'88'); ctx.lineWidth=1;
+  ctx.beginPath(); ctx.arc(cx,cy,hubR,0,Math.PI*2); ctx.stroke();
+  if (style===1) {
+    ctx.beginPath(); ctx.arc(cx,cy,hubR*0.4,0,Math.PI*2);
+    ctx.fillStyle='#888'; ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.arc(cx,cy,hubR*0.4,0,Math.PI*2);
+    ctx.fillStyle=t.arc; ctx.fill();
+  }
+
+  // ── VALUE BOX ────────────────────────────────────────────────────────────────
+  const bw=Math.max(60,R*0.78), bh=Math.max(34,R*0.26);
+  const bx=cx-bw/2, by=cy+R*0.30;
+  ctx.fillStyle='rgba(0,0,0,0.50)';
+  ctx.beginPath(); ctx.roundRect(bx,by,bw,bh,4); ctx.fill();
+  ctx.strokeStyle=t.arc+'2a'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.roundRect(bx,by,bw,bh,4); ctx.stroke();
+  const vsz=Math.max(13,Math.min(24,Math.round(R*0.14)));
+  ctx.fillStyle=exceeded&&flashOn?'#ff4040':'#ffffff';
+  if (exceeded){ctx.save();ctx.shadowColor='#ff0000';ctx.shadowBlur=8;}
+  ctx.font=`700 ${vsz}px 'Orbitron','Segoe UI'`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(fmtVal(ch,rawVal),cx,by+bh*0.42);
+  if (exceeded) ctx.restore();
+  ctx.fillStyle=t.arc+'77';
+  ctx.font=`${Math.max(5,Math.min(8,Math.round(R*0.042)))}px 'Orbitron','Segoe UI'`;
+  ctx.fillText(d.label||ch.toUpperCase(),cx,by+bh*0.82);
+  if (exceeded&&flashOn){
+    ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2);
+    ctx.fillStyle='rgba(180,0,0,0.07)'; ctx.fill(); ctx.restore();
+  }
+}
+
+// ─── GEAR BOX ─────────────────────────────────────────────────────────────────
+function drawGear() {
+  if (!gear.visible) return;
+  const t=theme();
+  const gval=Math.round(liveData.gear||0);
+  const gs=(liveData.speed||0)>5?String(gval):'N';
+  const col=gval>=6?'#cc1414':t.act;
+  const hw=gear.sz/2, x=gear.x-hw, y=gear.y-hw;
+  ctx.fillStyle='#08080a';
+  ctx.beginPath(); ctx.roundRect(x,y,gear.sz,gear.sz,10); ctx.fill();
+  ctx.strokeStyle=selGear?'#00b4ff':t.arc;
+  ctx.lineWidth=selGear?2:1;
+  ctx.beginPath(); ctx.roundRect(x,y,gear.sz,gear.sz,10); ctx.stroke();
+  const fsz=Math.max(20,Math.min(56,Math.round(gear.sz*0.58)));
+  ctx.fillStyle=col;
+  if (gval>=6&&flashOn){ctx.save();ctx.shadowColor='#ff0000';ctx.shadowBlur=10;}
+  ctx.font=`700 ${fsz}px 'Orbitron','Segoe UI'`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(gs,gear.x,gear.y-gear.sz*0.07);
+  if (gval>=6&&flashOn) ctx.restore();
+  ctx.fillStyle=t.arc+'88';
+  ctx.font=`${Math.max(8,Math.round(gear.sz*0.14))}px 'Orbitron','Segoe UI'`;
+  ctx.fillText('GEAR',gear.x,gear.y+gear.sz*0.36);
+}
+
+// ─── SHIFT LIGHTS ─────────────────────────────────────────────────────────────
+function drawShiftLights() {
+  if (!cfg) return;
+  const stages=cfg.shift_stages||[];
+  const rpm=liveData.rpm||0;
+  const lw=55,lh=10,lg=4;
+  const total=stages.length*(lw+lg);
+  let lx=(W-total)/2;
+  stages.forEach(s=>{
+    const active=rpm>=s.rpm;
+    ctx.fillStyle=active?s.colour:'#14140e';
+    ctx.beginPath(); ctx.roundRect(lx,4,lw,lh,2); ctx.fill();
+    if (!active){ctx.strokeStyle='#28281e';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(lx,4,lw,lh,2);ctx.stroke();}
+    lx+=lw+lg;
+  });
+}
+
+// ─── SENSORS PAGE ─────────────────────────────────────────────────────────────
+function drawSensors() {
+  const t=theme();
+  const hasAfr=sensorEnabled.afr&&sensorEnabled.target_afr;
+  const activeChs=ALL_CH.filter(ch=>{
+    if (!sensorEnabled[ch]) return false;
+    if (ch==='target_afr'&&hasAfr) return false;
+    return true;
+  });
+  if (!activeChs.length) {
+    ctx.fillStyle='#5f4810'; ctx.font=`14px 'Orbitron','Segoe UI'`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('No sensors enabled. Tap EDIT.',W/2,H/2);
+    return [];
+  }
+  const rowH=Math.floor((H-50)/activeChs.length);
+  const hitboxes=[];
+  activeChs.forEach((ch,i)=>{
+    const y=20+i*rowH;
+    const d=CH_DEF[ch]||{};
+    const val=liveData[ch]||0;
+    const warned=warnData[ch]&&flashOn;
+    const bg=warned?'#370808':'#0c0c08';
+    ctx.fillStyle=bg;
+    ctx.beginPath(); ctx.roundRect(2,y,W-4,rowH-2,3); ctx.fill();
+    ctx.fillStyle=t.arc;
+    ctx.beginPath(); ctx.roundRect(2,y+2,3,rowH-6,1); ctx.fill();
+    ctx.fillStyle=warned&&flashOn?'#ff4646':t.arc;
+    ctx.font=`700 13px 'Orbitron','Segoe UI'`; ctx.textAlign='left'; ctx.textBaseline='middle';
+    ctx.fillText(d.label||ch,12,y+rowH/2);
+    ctx.beginPath(); ctx.arc(172,y+rowH/2,4,0,Math.PI*2);
+    ctx.fillStyle='#00a0dc'; ctx.fill();
+    const bx=185,bw=W-bx-155;
+    ctx.fillStyle='#161408';
+    ctx.beginPath(); ctx.roundRect(bx,y+4,bw,rowH-10,3); ctx.fill();
+    const vmin=d.min||0,vmax=d.max||100;
+    const frac=Math.max(0,Math.min(1,(val-vmin)/(vmax-vmin)));
+    const fw=bw*frac;
+    if (fw>0){
+      ctx.fillStyle=warned&&flashOn?'#cc1010':t.arc;
+      ctx.beginPath(); ctx.roundRect(bx,y+4,fw,rowH-10,3); ctx.fill();
+    }
+    const pk=peakData[ch]||val;
+    const pf=Math.max(0,Math.min(1,(pk-vmin)/(vmax-vmin)));
+    if (pf>0){ctx.fillStyle='#ffffff';ctx.fillRect(bx+bw*pf-1,y+3,2,rowH-8);}
+    ctx.fillStyle=warned&&flashOn?'#ff4646':t.act;
+    ctx.font=`700 14px 'Orbitron','Segoe UI'`; ctx.textAlign='right'; ctx.textBaseline='middle';
+    ctx.fillText(fmtVal(ch,val),W-10,y+rowH/2);
+    ctx.fillStyle='#1c1a10'; ctx.fillRect(2,y+rowH-1,W-4,1);
+    hitboxes.push({ch,y,rowH});
+  });
+  ctx.fillStyle='#0a0a08';
+  ctx.beginPath(); ctx.roundRect(W-82,H-50,76,28,6); ctx.fill();
+  ctx.strokeStyle='#5f4810'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.roundRect(W-82,H-50,76,28,6); ctx.stroke();
+  ctx.fillStyle='#5f4810'; ctx.font=`700 12px 'Orbitron','Segoe UI'`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('EDIT',W-44,H-36);
+  return hitboxes;
+}
+
+// ─── GRAPH PAGE ───────────────────────────────────────────────────────────────
+function drawGraph() {
+  const t=theme();
+  const sw=148,sx=W-sw-2;
+  const gx=8,gy=18,gw=sx-12,gh=H-120;
+
+  ctx.fillStyle='#0c0c08';
+  ctx.beginPath(); ctx.roundRect(gx,gy,gw,gh,6); ctx.fill();
+  ctx.strokeStyle=t.arc+'55'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.roundRect(gx,gy,gw,gh,6); ctx.stroke();
+
+  ctx.strokeStyle='#1c1a10'; ctx.lineWidth=1;
+  for (let i=0;i<=4;i++){
+    const yp=gy+gh*i/4;
+    ctx.beginPath();ctx.moveTo(gx,yp);ctx.lineTo(gx+gw,yp);ctx.stroke();
+  }
+  for (let i=0;i<=6;i++){
+    const xp=gx+gw*i/6;
+    ctx.beginPath();ctx.moveTo(xp,gy);ctx.lineTo(xp,gy+gh);ctx.stroke();
+    ctx.fillStyle='#2a2810';ctx.font=`9px 'Orbitron','Segoe UI'`;
+    ctx.textAlign='center';ctx.textBaseline='top';
+    ctx.fillText(`-${Math.round((6-i)*5)}s`,xp,gy+gh+4);
+  }
+
+  graphChannels.forEach((ch,i)=>{
+    const col=GRAPH_COLS[i%GRAPH_COLS.length];
+    const d=CH_DEF[ch]||{min:0,max:100};
+    const hist=history[ch]||[];
+    if (hist.length>=2){
+      ctx.beginPath();
+      hist.forEach((v,idx)=>{
+        const frac=Math.max(0,Math.min(1,(v-d.min)/(d.max-d.min)));
+        idx===0?ctx.moveTo(gx+gw*idx/Math.max(hist.length-1,1),gy+gh-gh*frac):ctx.lineTo(gx+gw*idx/Math.max(hist.length-1,1),gy+gh-gh*frac);
+      });
+      ctx.strokeStyle=col;ctx.lineWidth=2;ctx.stroke();
+      const sw2=sensorWarns[ch];
+      if (sw2&&sw2.value!==null){
+        const wf=Math.max(0,Math.min(1,(sw2.value-d.min)/(d.max-d.min)));
+        ctx.beginPath();ctx.setLineDash([3,4]);
+        ctx.moveTo(gx,gy+gh-gh*wf);ctx.lineTo(gx+gw,gy+gh-gh*wf);
+        ctx.strokeStyle=col+'66';ctx.lineWidth=1;ctx.stroke();ctx.setLineDash([]);
+      }
+    }
+    const lastVal=hist.length?hist[hist.length-1]:0;
+    const lx=gx+10+i*110,ly=gy+gh+16;
+    ctx.fillStyle=col;
+    ctx.beginPath();ctx.roundRect(lx,ly-5,8,8,2);ctx.fill();
+    ctx.font=`700 10px 'Orbitron','Segoe UI'`;ctx.textAlign='left';ctx.textBaseline='middle';
+    ctx.fillStyle=col;ctx.fillText(d.label||ch,lx+12,ly-2);
+    ctx.fillStyle='#c8c8c8';ctx.font=`9px 'Orbitron','Segoe UI'`;
+    ctx.fillText(fmtVal(ch,lastVal),lx+12,ly+10);
+  });
+
+  ctx.fillStyle='#0a0a08';
+  ctx.beginPath();ctx.roundRect(sx,16,sw,H-44,6);ctx.fill();
+  ctx.strokeStyle=t.arc;ctx.lineWidth=1;
+  ctx.beginPath();ctx.roundRect(sx,16,sw,H-44,6);ctx.stroke();
+
+  const boostCol=boostPsi?t.act:t.arc;
+  drawSideBtn(sx+6,24,sw-12,38,boostPsi?'#1a1204':'#0a0a06',boostCol,['BOOST',boostPsi?'PSI':'BAR'],'boost');
+
+  ctx.fillStyle=t.arc+'88';ctx.font=`10px 'Orbitron','Segoe UI'`;
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('CHANNELS',sx+sw/2,74);
+
+  let by=84;
+  graphChannels.forEach((ch,i)=>{
+    const col=GRAPH_COLS[i%GRAPH_COLS.length];
+    const d=CH_DEF[ch]||{};
+    ctx.fillStyle='#0e0e0a';
+    ctx.beginPath();ctx.roundRect(sx+6,by,sw-34,28,4);ctx.fill();
+    ctx.strokeStyle=col;ctx.lineWidth=2;
+    ctx.beginPath();ctx.roundRect(sx+6,by,sw-34,28,4);ctx.stroke();
+    ctx.fillStyle=col;ctx.font=`700 10px 'Orbitron','Segoe UI'`;
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(d.label||ch,sx+6+(sw-34)/2,by+14);
+    ctx.fillStyle='#281010';
+    ctx.beginPath();ctx.roundRect(sx+sw-26,by,20,28,4);ctx.fill();
+    ctx.fillStyle='#cc3232';ctx.font=`700 11px 'Orbitron','Segoe UI'`;
+    ctx.fillText('✕',sx+sw-16,by+14);
+    by+=34;
+  });
+
+  if (graphChannels.length<8&&by<H-80){
+    ctx.fillStyle='#0a1a0a';
+    ctx.beginPath();ctx.roundRect(sx+6,by,sw-12,28,4);ctx.fill();
+    ctx.strokeStyle='#28c828';ctx.lineWidth=1;
+    ctx.beginPath();ctx.roundRect(sx+6,by,sw-12,28,4);ctx.stroke();
+    ctx.fillStyle='#50c850';ctx.font=`700 10px 'Orbitron','Segoe UI'`;
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText('+ ADD',sx+sw/2,by+14);
+  }
+
+  ctx.fillStyle='#0a0a08';
+  ctx.beginPath();ctx.roundRect(8,H-54,100,30,6);ctx.fill();
+  ctx.strokeStyle=t.arc;ctx.lineWidth=1;
+  ctx.beginPath();ctx.roundRect(8,H-54,100,30,6);ctx.stroke();
+  ctx.fillStyle=t.arc;ctx.font=`700 11px 'Orbitron','Segoe UI'`;
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('⚙ SETTINGS',58,H-39);
+}
+
+function drawSideBtn(x,y,w,h,bg,border,lines) {
+  ctx.fillStyle=bg;
+  ctx.beginPath();ctx.roundRect(x,y,w,h,6);ctx.fill();
+  ctx.strokeStyle=border;ctx.lineWidth=2;
+  ctx.beginPath();ctx.roundRect(x,y,w,h,6);ctx.stroke();
+  ctx.fillStyle=border;ctx.textAlign='center';ctx.textBaseline='middle';
+  if (!lines[1]){
+    ctx.font=`700 11px 'Orbitron','Segoe UI'`;ctx.fillText(lines[0],x+w/2,y+h/2);
+  } else {
+    ctx.font=`700 11px 'Orbitron','Segoe UI'`;ctx.fillText(lines[0],x+w/2,y+h/2-7);
+    ctx.font=`10px 'Orbitron','Segoe UI'`;ctx.fillText(lines[1],x+w/2,y+h/2+7);
+  }
+}
+
+// ─── GAUGE CONTROL BAR ────────────────────────────────────────────────────────
+function drawCtrlBar(gi) {
+  const t=theme(),g=gauges[gi],d=CH_DEF[g.ch]||{};
+  const py=H-26-54-2;
+  ctx.fillStyle='#0e0e0a';ctx.fillRect(0,py,W,56);
+  ctx.strokeStyle='#00b4ff';ctx.lineWidth=2;ctx.strokeRect(0,py,W,56);
+  ctx.fillStyle='#5f4810';ctx.font=`10px 'Orbitron','Segoe UI'`;
+  ctx.textAlign='left';ctx.textBaseline='middle';
+  ctx.fillText('DRAG TO MOVE',4,py+28);
+
+  const BH=42, BY=py+7;
+  const hasZones=ZONE_CHS.has(g.ch);
+  const sty=g.style||0;
+  const STYLE_LABELS=['SEG','NDL','GRD'];
+  const styleCol=['#d2a014','#c8c8c8','#ff8800'];
+
+  // Fixed button widths: –(36) +(36) gap <(36) chW >(36) gap STY(46) RNG(46) ZON?(46) DEL(42) DONE(48)
+  const fixedBtns = 36+5+36+5+4+36+5+36+5+4+46+5+46+5+(hasZones?46+5:0)+42+5+48;
+  const chW = Math.max(70, W - 8 - fixedBtns - 8);
+  let bx=4;
+
+  function btn(label, col, w) {
+    ctx.fillStyle='#161610';
+    ctx.beginPath();ctx.roundRect(bx,BY,w,BH,5);ctx.fill();
+    ctx.strokeStyle=col;ctx.lineWidth=1;
+    ctx.beginPath();ctx.roundRect(bx,BY,w,BH,5);ctx.stroke();
+    ctx.fillStyle=col;
+    const fsz=label.length<=1?20:label.length<=2?16:label.length<=3?12:11;
+    ctx.font=`700 ${fsz}px 'Orbitron','Segoe UI'`;
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(label,bx+w/2,BY+BH/2);
+    bx+=w+5;
+  }
+
+  btn('–',t.arc,36); btn('+',t.arc,36); bx+=4;
+  btn('<',t.arc,36);
+
+  // Channel display box
+  ctx.fillStyle='#08080a';
+  ctx.beginPath();ctx.roundRect(bx,BY,chW,BH,5);ctx.fill();
+  ctx.strokeStyle=t.arc;ctx.lineWidth=1;
+  ctx.beginPath();ctx.roundRect(bx,BY,chW,BH,5);ctx.stroke();
+  ctx.fillStyle=t.act;ctx.font=`700 11px 'Orbitron','Segoe UI'`;
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(d.label||g.ch,bx+chW/2,BY+BH/2);
+  bx+=chW+5;
+
+  btn('>',t.arc,36); bx+=4;
+  btn(STYLE_LABELS[sty],styleCol[sty],46);
+  btn('RNG','#00a0c8',46);
+  if (hasZones) btn('ZON','#00c850',46);
+  btn('DEL','#cc1414',42);
+  btn('DONE','#14cc14',48);
+}
+
+function drawGearCtrlBar() {
+  const t=theme();const py=H-26-54-2;
+  ctx.fillStyle='#0e0e0a';ctx.fillRect(0,py,W,56);
+  ctx.strokeStyle='#00b4ff';ctx.lineWidth=2;ctx.strokeRect(0,py,W,56);
+  ctx.fillStyle='#5f4810';ctx.font=`11px 'Orbitron','Segoe UI'`;
+  ctx.textAlign='left';ctx.textBaseline='middle';
+  ctx.fillText('DRAG GEAR TO MOVE',8,py+28);
+  const by=py+6;let bx=220;
+  [{l:'–',k:'gz',col:'#aaa'},{l:'+',k:'gg',col:'#aaa'},{l:'HIDE',k:'ghide',col:'#cc1414'},{l:'DONE',k:'gdone',col:'#14cc14'}].forEach(b=>{
+    const w=b.l.length<=2?44:80;
+    ctx.fillStyle='#161610';
+    ctx.beginPath();ctx.roundRect(bx,by,w,44,6);ctx.fill();
+    ctx.strokeStyle=b.col;ctx.lineWidth=1;
+    ctx.beginPath();ctx.roundRect(bx,by,w,44,6);ctx.stroke();
+    ctx.fillStyle=b.col;ctx.font=`700 ${w<=44?18:13}px 'Orbitron','Segoe UI'`;
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(b.l,bx+w/2,by+22);
+    bx+=w+6;
+  });
+}
+
+// ─── TABS ─────────────────────────────────────────────────────────────────────
+function drawTabs() {
+  const t=theme();
+  const MODES=['SENSORS','GAUGES','GRAPH'];
+  const tw=108,th=24,tg=4;
+  const total=MODES.length*(tw+tg);
+  let tx=(W-total)/2;const ty=H-26;
+  MODES.forEach(m=>{
+    const active=m===mode;
+    ctx.fillStyle='#08080a';
+    ctx.beginPath();ctx.roundRect(tx,ty,tw,th,4);ctx.fill();
+    ctx.strokeStyle=active?t.arc:t.dim;ctx.lineWidth=active?2:1;
+    ctx.beginPath();ctx.roundRect(tx,ty,tw,th,4);ctx.stroke();
+    ctx.fillStyle=active?t.act:t.arc+'66';
+    ctx.font=`${active?'700':'400'} 11px 'Orbitron','Segoe UI'`;
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(m,tx+tw/2,ty+th/2);
+    tx+=tw+tg;
+  });
+}
+
+function drawStatus() {
+  ctx.fillStyle='#050503';ctx.fillRect(0,H-8,W,8);
+  ctx.fillStyle='#2a2610';ctx.font=`9px 'Orbitron','Segoe UI'`;
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('S14 KOUKI  |  SR20DET  |  HALTECH ELITE 1500',W/2,H-4);
+}
+
+function drawAddBtn() {
+  ctx.fillStyle='#0a1c0a';
+  ctx.beginPath();ctx.roundRect(W-54,26,46,46,8);ctx.fill();
+  ctx.strokeStyle='#009650';ctx.lineWidth=2;
+  ctx.beginPath();ctx.roundRect(W-54,26,46,46,8);ctx.stroke();
+  ctx.fillStyle='#00c870';ctx.font=`700 26px 'Orbitron','Segoe UI'`;
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('+',W-31,49);
+}
+
+// ─── RENDER LOOP ──────────────────────────────────────────────────────────────
+function render() {
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#050505';ctx.fillRect(0,0,W,H);
+  drawShiftLights();
+  if (mode==='SENSORS') {
+    sensorHitboxes=drawSensors();
+  } else if (mode==='GAUGES') {
+    // Lerp smoothData toward liveData each frame
+    ALL_CH.forEach(ch=>{
+      const target = liveData[ch];
+      if (target === undefined) return;
+      smoothData[ch] = smoothData[ch] === undefined
+        ? target
+        : smoothData[ch] + (target - smoothData[ch]) * SMOOTH;
+    });
+    gauges.forEach((g,i)=>drawGauge(g,smoothData[g.ch]??liveData[g.ch]??0,selGi===i));
+    drawGear();
+    if (selGi>=0&&selGi<gauges.length) drawCtrlBar(selGi);
+    else if (selGear) drawGearCtrlBar();
+    else if (gauges.length<4) drawAddBtn();
+  } else if (mode==='GRAPH') {
+    drawGraph();
+  }
+  drawTabs();
+  drawStatus();
+  requestAnimationFrame(render);
+}
+
+// ─── HIT TESTING ──────────────────────────────────────────────────────────────
+function gaugeCx(g){return g.cx_pct/100*W;}
+function gaugeCy(g){return g.cy_pct/100*H;}
+function gaugeR(g){return g.r_pct/100*Math.min(W,H);}
+function hitGauge(mx,my){
+  for (let i=gauges.length-1;i>=0;i--){
+    const dx=mx-gaugeCx(gauges[i]),dy=my-gaugeCy(gauges[i]);
+    if (Math.sqrt(dx*dx+dy*dy)<=gaugeR(gauges[i])) return i;
+  }
+  return -1;
+}
+function hitGear(mx,my){
+  return gear.visible&&Math.abs(mx-gear.x)<=gear.sz/2+5&&Math.abs(my-gear.y)<=gear.sz/2+5;
+}
+function hitCtrlBar(mx,my){
+  const py=H-26-54-2;
+  if (my<py||my>py+56) return null;
+  const g=gauges[selGi]||{};
+  const hasZones=ZONE_CHS.has(g.ch);
+  const fixedBtns=36+5+36+5+4+36+5+36+5+4+46+5+46+5+(hasZones?46+5:0)+42+5+48;
+  const chW=Math.max(70,W-8-fixedBtns-8);
+  let bx=4;
+  function hit(w,key){const r=mx>=bx&&mx<=bx+w?key:null;bx+=w+5;return r;}
+  let r;
+  if((r=hit(36,'sz')))return r; if((r=hit(36,'sg')))return r; bx+=4;
+  if((r=hit(36,'ch_prev')))return r;
+  if(mx>=bx&&mx<=bx+chW){return'ch_label';} bx+=chW+5;
+  if((r=hit(36,'ch_next')))return r; bx+=4;
+  if((r=hit(46,'style')))return r;
+  if((r=hit(46,'range')))return r;
+  if(hasZones){if((r=hit(46,'zones')))return r;}
+  if((r=hit(42,'del')))return r;
+  if((r=hit(48,'done')))return r;
+  return null;
+}
+function hitGearCtrlBar(mx,my){
+  const py=H-26-54-2;
+  if (my<py||my>py+56) return null;
+  let bx=220;
+  for (const b of [{l:'–',k:'gz'},{l:'+',k:'gg'},{l:'HIDE',k:'ghide'},{l:'DONE',k:'gdone'}]){
+    const w=b.l.length<=2?44:80;
+    if (mx>=bx&&mx<=bx+w) return b.k;
+    bx+=w+6;
+  }
+  return null;
+}
+function hitTabs(mx,my){
+  const MODES=['SENSORS','GAUGES','GRAPH'];
+  const tw=108,tg=4,total=MODES.length*(tw+tg);
+  let tx=(W-total)/2;const ty=H-26;
+  for (const m of MODES){
+    if (mx>=tx&&mx<=tx+tw&&my>=ty&&my<=ty+24) return m;
+    tx+=tw+tg;
+  }
+  return null;
+}
+function hitSidebarGraph(mx,my){
+  const sw=148,sx=W-sw-2;
+  if (mx<sx){
+    if (mx>=4&&mx<=116&&my>=H-60&&my<=H-18) return 'settings';
+    return null;
+  }
+  if (my>=18&&my<=68) return 'boost';
+  let by=84;
+  for (let i=0;i<graphChannels.length;i++){
+    if (my>=by-4&&my<=by+34){
+      if (mx>=sx+sw-32) return `rm${i}`;
+      return `cy${i}`;
+    }
+    by+=34;
+  }
+  if (my>=by-4&&my<=by+38) return 'add';
+  return null;
+}
+
+// ─── INPUT ────────────────────────────────────────────────────────────────────
+function getXY(e){
+  const r=canvas.getBoundingClientRect();
+  const src=e.touches?e.touches[0]:e;
+  return{x:src.clientX-r.left,y:src.clientY-r.top};
+}
+
+function onDown(e){
+  e.preventDefault();
+  const{x,y}=getXY(e);
+  touchStart={x,y};touchStartTime=Date.now();dragMoved=false;
+  if (mode==='GAUGES'){
+    if (selGi<0&&!selGear){
+      const gi=hitGauge(x,y);
+      if (gi>=0){dragGi=gi;dragOx=gaugeCx(gauges[gi])-x;dragOy=gaugeCy(gauges[gi])-y;}
+      else if (hitGear(x,y)){gearDragging=true;gearOx=gear.x-x;gearOy=gear.y-y;}
+    }
+  }
+}
+
+function onMove(e){
+  e.preventDefault();
+  const{x,y}=getXY(e);
+  if (!touchStart) return;
+  const dx=x-touchStart.x,dy=y-touchStart.y;
+  if (Math.sqrt(dx*dx+dy*dy)>DRAG_THRESH) dragMoved=true;
+  if (dragGi>=0&&mode==='GAUGES'){
+    const g=gauges[dragGi];
+    g.cx_pct=Math.round(Math.max(5,Math.min(95,(x+dragOx)/W*100))*10)/10;
+    g.cy_pct=Math.round(Math.max(5,Math.min(88,(y+dragOy)/H*100))*10)/10;
+  }
+  if (gearDragging){
+    gear.x=Math.max(gear.sz/2,Math.min(W-gear.sz/2,x+gearOx));
+    gear.y=Math.max(gear.sz/2,Math.min(H-80,y+gearOy));
+  }
+}
+
+function onUp(e){
+  const{x,y}=getXY(e);
+  if (!touchStart) return;
+  const wasDragGi=dragGi,wasGearDrag=gearDragging;
+  dragGi=-1;gearDragging=false;touchStart=null;
+
+  const tab=hitTabs(x,y);
+  if (tab){mode=tab;selGi=-1;selGear=false;saveLayout();return;}
+
+  if (mode==='GAUGES'){
+    if (selGi>=0){
+      const k=hitCtrlBar(x,y);
+      if (k){
+        if (k==='done'){selGi=-1;}
+        else if (k==='del'){if(gauges.length>1){gauges.splice(selGi,1);}selGi=-1;}
+        else if (k==='sz'){gauges[selGi].r_pct=Math.max(10,gauges[selGi].r_pct-2);}
+        else if (k==='sg'){gauges[selGi].r_pct=Math.min(46,gauges[selGi].r_pct+2);}
+        else if (k==='ch_prev'){cycleGaugeCh(selGi,-1);}
+        else if (k==='ch_next'){cycleGaugeCh(selGi,1);}
+        else if (k==='style'){gauges[selGi].style=((gauges[selGi].style||0)+1)%3;}
+        else if (k==='range'){openRangeEditor(selGi);return;}
+        else if (k==='zones'){openZoneEditor(selGi);return;}
+        else if (k==='colour'){themeName=THEMES_ORDER[(THEMES_ORDER.indexOf(themeName)+1)%THEMES_ORDER.length];saveLayout();}
+        return;
+      }
+      selGi=-1;return;
+    }
+    if (selGear){
+      const k=hitGearCtrlBar(x,y);
+      if (k){
+        if (k==='gdone'){selGear=false;}
+        else if (k==='ghide'){gear.visible=false;selGear=false;saveLayout();}
+        else if (k==='gz'){gear.sz=Math.max(40,gear.sz-8);}
+        else if (k==='gg'){gear.sz=Math.min(160,gear.sz+8);}
+        return;
+      }
+      selGear=false;return;
+    }
+    if (x>=W-54&&x<=W-8&&y>=26&&y<=72&&gauges.length<4){
+      gauges.push({ch:ALL_CH[gauges.length%ALL_CH.length],cx_pct:50,cy_pct:50,r_pct:24});
+      return;
+    }
+    if (!dragMoved){
+      if (wasDragGi>=0){selGi=wasDragGi;return;}
+      const gi=hitGauge(x,y);
+      if (gi>=0){selGi=gi;return;}
+      if (hitGear(x,y)){selGear=true;return;}
+    }
+    saveLayout();return;
+  }
+
+  if (mode==='SENSORS'){
+    if (x>=W-82&&x<=W-6&&y>=H-50&&y<=H-22){openSensorConfig();return;}
+    for (const h of sensorHitboxes){
+      if (y>=h.y&&y<=h.y+h.rowH){openSensorEditor(h.ch);return;}
+    }
+    return;
+  }
+
+  if (mode==='GRAPH'){
+    const k=hitSidebarGraph(x,y);
+    if (k){
+      if (k==='boost'){boostPsi=!boostPsi;saveLayout();}
+      else if (k==='settings'){updateSettingsPanel();document.getElementById('settings-panel').classList.add('visible');document.getElementById('backdrop').classList.add('visible');}
+      else if (k==='add'&&graphChannels.length<8){
+        const used=new Set(graphChannels);
+        const next=ALL_CH.find(c=>!used.has(c));
+        if (next){graphChannels.push(next);saveLayout();}
+      }
+      else if (k.startsWith('rm')){
+        const i=parseInt(k.slice(2));
+        if (graphChannels.length>1){graphChannels.splice(i,1);saveLayout();}
+      }
+      else if (k.startsWith('cy')){openGraphChPicker(parseInt(k.slice(2)));}
+    }
+  }
+}
+
+function cycleGaugeCh(gi,dir){
+  const g=gauges[gi];const ci=ALL_CH.indexOf(g.ch);
+  g.ch=ALL_CH[(ci+dir+ALL_CH.length)%ALL_CH.length];
+}
+
+// ─── SENSOR EDITOR ────────────────────────────────────────────────────────────
+function openSensorEditor(ch){
+  seChIdx=ALL_CH.indexOf(ch);
+  const sw=sensorWarns[ch]||{};
+  seWarn=sw.value??null;seWarnDir=sw.dir||'high';
+  document.getElementById('se-title').textContent=`SENSOR: ${CH_DEF[ch]?.label||ch}`;
+  document.getElementById('se-ch').textContent=CH_DEF[ALL_CH[seChIdx]]?.label||ALL_CH[seChIdx];
+  document.getElementById('se-wval').textContent=seWarn!==null?seWarn.toFixed(2):'OFF';
+  updateSeDir();
+  document.getElementById('sensor-editor').classList.add('visible');
+  document.getElementById('backdrop').classList.add('visible');
+}
+function updateSeDir(){
+  document.getElementById('se-high').classList.toggle('btn-sel',seWarnDir==='high');
+  document.getElementById('se-low').classList.toggle('btn-sel',seWarnDir==='low');
+}
+function closeOverlays(){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('visible'));
+  document.getElementById('backdrop').classList.remove('visible');
+}
+document.getElementById('se-prev').onclick=()=>{seChIdx=(seChIdx-1+ALL_CH.length)%ALL_CH.length;document.getElementById('se-ch').textContent=CH_DEF[ALL_CH[seChIdx]]?.label||ALL_CH[seChIdx];};
+document.getElementById('se-next').onclick=()=>{seChIdx=(seChIdx+1)%ALL_CH.length;document.getElementById('se-ch').textContent=CH_DEF[ALL_CH[seChIdx]]?.label||ALL_CH[seChIdx];};
+document.getElementById('se-wminus').onclick=()=>{const st=CH_DEF[ALL_CH[seChIdx]]?.wstep||1;seWarn=Math.round(((seWarn||0)-st)*1000)/1000;document.getElementById('se-wval').textContent=seWarn.toFixed(2);};
+document.getElementById('se-wplus').onclick=()=>{const st=CH_DEF[ALL_CH[seChIdx]]?.wstep||1;seWarn=Math.round(((seWarn||0)+st)*1000)/1000;document.getElementById('se-wval').textContent=seWarn.toFixed(2);};
+document.getElementById('se-woff').onclick=()=>{seWarn=null;document.getElementById('se-wval').textContent='OFF';};
+document.getElementById('se-high').onclick=()=>{seWarnDir='high';updateSeDir();};
+document.getElementById('se-low').onclick=()=>{seWarnDir='low';updateSeDir();};
+document.getElementById('se-close').onclick=closeOverlays;
+document.getElementById('se-save').onclick=()=>{
+  sensorWarns[ALL_CH[seChIdx]]={value:seWarn,dir:seWarnDir};
+  saveLayout();closeOverlays();
+};
+
+// ─── SENSOR CONFIG ────────────────────────────────────────────────────────────
+function openSensorConfig(){
+  updateSensorConfigGrid();
+  document.getElementById('sensor-config').classList.add('visible');
+  document.getElementById('backdrop').classList.add('visible');
+}
+function updateSensorConfigGrid(){
+  const grid=document.getElementById('ch-grid');
+  if (!grid) return;
+  grid.innerHTML='';
+  ALL_CH.forEach(ch=>{
+    const d=CH_DEF[ch]||{},en=sensorEnabled[ch],val=liveData[ch]||0;
+    const div=document.createElement('div');
+    div.className='ch-item'+(en?' enabled':'');
+    div.innerHTML=`<span class="ch-name">${d.label||ch}</span><span class="ch-val">${fmtVal(ch,val)}</span><span class="ch-sig sim">SIM</span>`;
+    div.onclick=()=>{sensorEnabled[ch]=!sensorEnabled[ch];div.classList.toggle('enabled',sensorEnabled[ch]);saveLayout();};
+    grid.appendChild(div);
+  });
+}
+document.getElementById('sc-done').onclick=closeOverlays;
+document.getElementById('backdrop').onclick=closeOverlays;
+
+// ─── SETTINGS PANEL ───────────────────────────────────────────────────────────
+// Settings panel
+function updateSettingsPanel(){
+  document.getElementById('st-psi').classList.toggle('btn-sel',boostPsi);
+  document.getElementById('st-bar').classList.toggle('btn-sel',!boostPsi);
+  document.getElementById('st-ppsi').classList.toggle('btn-sel',pressurePsi);
+  document.getElementById('st-pkpa').classList.toggle('btn-sel',!pressurePsi);
+  document.getElementById('st-col-name').textContent=themeName.toUpperCase();
+}
+document.getElementById('st-psi').onclick=()=>{boostPsi=true;updateSettingsPanel();saveLayout();};
+document.getElementById('st-bar').onclick=()=>{boostPsi=false;updateSettingsPanel();saveLayout();};
+document.getElementById('st-ppsi').onclick=()=>{pressurePsi=true;updateSettingsPanel();saveLayout();};
+document.getElementById('st-pkpa').onclick=()=>{pressurePsi=false;updateSettingsPanel();saveLayout();};
+document.getElementById('st-col-prev').onclick=()=>{
+  themeName=THEMES_ORDER[(THEMES_ORDER.indexOf(themeName)-1+THEMES_ORDER.length)%THEMES_ORDER.length];
+  updateSettingsPanel();saveLayout();
+};
+document.getElementById('st-col-next').onclick=()=>{
+  themeName=THEMES_ORDER[(THEMES_ORDER.indexOf(themeName)+1)%THEMES_ORDER.length];
+  updateSettingsPanel();saveLayout();
+};
+document.getElementById('st-peaks').onclick=()=>{if(wsReady)ws.send(JSON.stringify({type:'reset_peaks'}));};
+document.getElementById('st-close').onclick=closeOverlays;
+
+// ─── ZONE EDITOR ──────────────────────────────────────────────────────────────
+const ZONE_DEFAULTS = {
+  coolant: {b1:85,  b2:100, lo:'#00c850', mid:'#c8b400', hi:'#cc2020'},
+  oil_t:   {b1:90,  b2:110, lo:'#00c850', mid:'#c8b400', hi:'#cc2020'},
+  oil_p:   {b1:150, b2:250, lo:'#cc2020', mid:'#c8b400', hi:'#00c850'},
+  fuel_p:  {b1:250, b2:300, lo:'#cc2020', mid:'#c8b400', hi:'#00c850'},
+};
+let zeB1=85, zeB2=100, zeStep=1;
+
+function openZoneEditor(gi){
+  zeGi=gi; zeCh=gauges[gi].ch;
+  const def=ZONE_DEFAULTS[zeCh]; if(!def) return;
+  const stored=gaugeZones[zeCh];
+  if (stored) {
+    zeB1=Math.round(toDisplay(zeCh,stored[0].to)*10)/10;
+    zeB2=Math.round(toDisplay(zeCh,stored[1].to)*10)/10;
+  } else {
+    zeB1=Math.round(toDisplay(zeCh,def.b1)*10)/10;
+    zeB2=Math.round(toDisplay(zeCh,def.b2)*10)/10;
+  }
+  zeStep=displayStep(zeCh);
+  const unit=displayUnit(zeCh).trim();
+  document.getElementById('ze-title').textContent=`ZONES — ${CH_DEF[zeCh]?.label||zeCh}`;
+  document.getElementById('ze-note').textContent=`Values in ${unit||'native units'} · For oil/fuel press: low=red, high=green`;
+  updateZoneDisplay();
+  document.getElementById('zone-editor').classList.add('visible');
+  document.getElementById('backdrop').classList.add('visible');
+}
+function updateZoneDisplay(){
+  const dp=zeStep<1?1:0;
+  document.getElementById('ze-b1').textContent=zeB1.toFixed(dp);
+  document.getElementById('ze-b2').textContent=zeB2.toFixed(dp);
+}
+document.getElementById('ze-b1minus').onclick=()=>{zeB1=Math.round((zeB1-zeStep)*100)/100;if(zeB1>=zeB2)zeB1=zeB2-zeStep;updateZoneDisplay();};
+document.getElementById('ze-b1plus').onclick=()=>{zeB1=Math.round((zeB1+zeStep)*100)/100;if(zeB1>=zeB2)zeB1=zeB2-zeStep;updateZoneDisplay();};
+document.getElementById('ze-b2minus').onclick=()=>{zeB2=Math.round((zeB2-zeStep)*100)/100;if(zeB2<=zeB1)zeB2=zeB1+zeStep;updateZoneDisplay();};
+document.getElementById('ze-b2plus').onclick=()=>{zeB2=Math.round((zeB2+zeStep)*100)/100;updateZoneDisplay();};
+document.getElementById('ze-reset').onclick=()=>{
+  if(!zeCh) return;
+  const def=ZONE_DEFAULTS[zeCh];
+  zeB1=Math.round(toDisplay(zeCh,def.b1)*10)/10;
+  zeB2=Math.round(toDisplay(zeCh,def.b2)*10)/10;
+  updateZoneDisplay();
+};
+document.getElementById('ze-save').onclick=()=>{
+  if(!zeCh) return;
+  const def=ZONE_DEFAULTS[zeCh];
+  const d=CH_DEF[zeCh]||{min:0,max:1000};
+  const nb1=Math.round(toNative(zeCh,zeB1)*100)/100;
+  const nb2=Math.round(toNative(zeCh,zeB2)*100)/100;
+  gaugeZones[zeCh]=[
+    {from:d.min, to:nb1,  col:def.lo},
+    {from:nb1,   to:nb2,  col:def.mid},
+    {from:nb2,   to:d.max,col:def.hi},
+  ];
+  saveLayout(); closeOverlays();
+};
+
+// ─── RANGE EDITOR ─────────────────────────────────────────────────────────────
+// Helper: convert native value to display unit for a channel
+function toDisplay(ch, v) {
+  if (ch==='boost' && boostPsi) return v * 14.5038;
+  if ((ch==='oil_p'||ch==='fuel_p') && pressurePsi) return v / 6.895;
+  return v;
+}
+function toNative(ch, v) {
+  if (ch==='boost' && boostPsi) return v / 14.5038;
+  if ((ch==='oil_p'||ch==='fuel_p') && pressurePsi) return v * 6.895;
+  return v;
+}
+function displayUnit(ch) {
+  if (ch==='boost') return boostPsi ? ' psi' : ' bar';
+  if (ch==='oil_p'||ch==='fuel_p') return pressurePsi ? ' psi' : ' kPa';
+  return CH_DEF[ch]?.unit || '';
+}
+function displayStep(ch) {
+  if (ch==='boost' && boostPsi) return 0.5;
+  if ((ch==='oil_p'||ch==='fuel_p') && pressurePsi) return 1;
+  const d = CH_DEF[ch]||{};
+  return d.mt || d.tick/5 || 1;
+}
+
+function openRangeEditor(gi){
+  reGi=gi;
+  const ch=gauges[gi].ch, d=CH_DEF[ch]||{min:0,max:100};
+  const rng=gaugeRanges[ch]||{};
+  // Load native values, convert to display for editing
+  const nMin = rng.min!==undefined ? rng.min : d.min;
+  const nMax = rng.max!==undefined ? rng.max : d.max;
+  reMin = Math.round(toDisplay(ch,nMin)*100)/100;
+  reMax = Math.round(toDisplay(ch,nMax)*100)/100;
+  reStep = displayStep(ch);
+  const unit = displayUnit(ch);
+  document.getElementById('re-title').textContent=`RANGE — ${d.label||ch}${unit?' ('+unit.trim()+')':''}`;
+  updateRangeDisplay();
+  document.getElementById('range-editor').classList.add('visible');
+  document.getElementById('backdrop').classList.add('visible');
+}
+function updateRangeDisplay(){
+  const dp=reStep<1?1:0;
+  document.getElementById('re-min').textContent=reMin.toFixed(dp);
+  document.getElementById('re-max').textContent=reMax.toFixed(dp);
+}
+document.getElementById('re-minminus').onclick=()=>{reMin=Math.round((reMin-reStep)*1000)/1000;updateRangeDisplay();};
+document.getElementById('re-minplus').onclick=()=>{reMin=Math.round((reMin+reStep)*1000)/1000;updateRangeDisplay();};
+document.getElementById('re-maxminus').onclick=()=>{reMax=Math.round((reMax-reStep)*1000)/1000;updateRangeDisplay();};
+document.getElementById('re-maxplus').onclick=()=>{reMax=Math.round((reMax+reStep)*1000)/1000;updateRangeDisplay();};
+document.getElementById('re-reset').onclick=()=>{
+  const ch=gauges[reGi]?.ch, d=CH_DEF[ch]||{};
+  reMin=Math.round(toDisplay(ch,d.min||0)*100)/100;
+  reMax=Math.round(toDisplay(ch,d.max||100)*100)/100;
+  updateRangeDisplay();
+};
+document.getElementById('re-save').onclick=()=>{
+  const ch=gauges[reGi]?.ch;
+  if (ch){
+    // Convert display values back to native for storage
+    gaugeRanges[ch]={min:Math.round(toNative(ch,reMin)*10000)/10000, max:Math.round(toNative(ch,reMax)*10000)/10000};
+    saveLayout();
+  }
+  closeOverlays();
+};
+
+// ─── GRAPH CHANNEL PICKER ─────────────────────────────────────────────────────
+function openGraphChPicker(slotIdx){
+  const overlay=document.createElement('div');
+  overlay.style.cssText='position:absolute;top:20px;left:20px;width:760px;height:440px;background:#0a0a08;border:2px solid #d2a014;border-radius:10px;padding:16px;z-index:110;overflow-y:auto;pointer-events:all;';
+  overlay.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><span style="color:#f5c32d;font-size:13px;font-weight:700;letter-spacing:2px;">SELECT CHANNEL — SLOT ${slotIdx+1}</span><button id="gcp-close" style="padding:8px 16px;background:#221010;border:1px solid #c81414;color:#c84040;border-radius:6px;cursor:pointer;font-weight:700;">CLOSE</button></div><div class="ch-grid" id="gcp-grid"></div>`;
+  document.body.appendChild(overlay);
+  const grid=overlay.querySelector('#gcp-grid');
+  ALL_CH.forEach(ch=>{
+    const d=CH_DEF[ch]||{},val=liveData[ch]||0,cur=graphChannels[slotIdx]===ch;
+    const div=document.createElement('div');
+    div.className='ch-item'+(cur?' enabled':'');
+    div.innerHTML=`<span class="ch-name">${d.label||ch}</span><span class="ch-val">${fmtVal(ch,val)}</span><span class="ch-sig sim">SIM</span>`;
+    div.onclick=()=>{graphChannels[slotIdx]=ch;saveLayout();overlay.remove();};
+    grid.appendChild(div);
+  });
+  overlay.querySelector('#gcp-close').onclick=()=>overlay.remove();
+}
+
+// ─── EVENT LISTENERS ──────────────────────────────────────────────────────────
+canvas.addEventListener('pointerdown', e=>{canvas.setPointerCapture(e.pointerId);onDown(e);});
+canvas.addEventListener('pointermove', onMove);
+canvas.addEventListener('pointerup',   e=>{canvas.releasePointerCapture(e.pointerId);onUp(e);});
+canvas.addEventListener('pointercancel', onUp);
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+applyConfig({
+  theme:'gold',boost_psi:true,mode:'GAUGES',
+  gauges:[{ch:'rpm',cx_pct:30,cy_pct:52,r_pct:28},{ch:'speed',cx_pct:70,cy_pct:52,r_pct:28}],
+  gear:{x:400,y:360,sz:80,visible:true},
+  sensors_enabled:{rpm:true,boost:true,coolant:true,oil_t:true,oil_p:true,iat:true,voltage:true,afr:true,target_afr:true,fuel_p:true,tps:true,knock:true},
+  sensor_warns:{rpm:{value:7000,dir:'high'},boost:{value:1.35,dir:'high'},coolant:{value:105,dir:'high'},oil_t:{value:120,dir:'high'},oil_p:{value:150,dir:'low'},iat:{value:65,dir:'high'},voltage:{value:11.5,dir:'low'},knock:{value:0.2,dir:'high'}},
+  graph_channels:['rpm','boost','coolant'],
+  gauge_ranges:{},
+  shift_stages:[{rpm:5500,colour:'#00b400'},{rpm:6000,colour:'#00c800'},{rpm:6500,colour:'#00dc00'},{rpm:7000,colour:'#dcc800'},{rpm:7200,colour:'#dcaa00'},{rpm:7400,colour:'#dc5000'},{rpm:7600,colour:'#dc1400'},{rpm:7800,colour:'#ff0000'}],
+});
+
+connect();
+setTimeout(()=>{const s=document.getElementById('splash');if(s){s.style.opacity='0';setTimeout(()=>s.remove(),1000);}},2500);
+render();
+</script>
+</body>
+</html>

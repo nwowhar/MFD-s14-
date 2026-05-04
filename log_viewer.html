@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=yes">
+<title>S14 Log Viewer</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#050505; color:#e0e0e0; font-family:'Segoe UI',Arial,sans-serif; padding:12px; }
+  h1 { color:#d2a014; font-size:18px; letter-spacing:2px; margin-bottom:4px; }
+  .sub { color:#5f4810; font-size:11px; letter-spacing:1px; margin-bottom:16px; }
+  .card { background:#0e0e0a; border:1px solid #2a2208; border-radius:10px; padding:14px; margin-bottom:12px; }
+  .card-title { color:#d2a014; font-size:12px; font-weight:700; letter-spacing:1px; margin-bottom:10px; }
+  select, input { background:#060605; border:1px solid #3a3210; border-radius:6px; color:#f5c32d; padding:8px 12px; font-size:13px; width:100%; margin-bottom:8px; }
+  button { background:#1a1004; border:1px solid #d2a014; border-radius:6px; color:#f5c32d; padding:10px 18px; font-size:13px; font-weight:700; cursor:pointer; width:100%; margin-bottom:6px; letter-spacing:1px; }
+  button:active { background:#2a1a08; }
+  .ch-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; margin-top:6px; }
+  .ch-btn { background:#0a0a06; border:1px solid #2a2208; border-radius:6px; padding:8px 6px; text-align:center; cursor:pointer; font-size:11px; font-weight:700; color:#5f4810; }
+  .ch-btn.active { border-color:#d2a014; color:#f5c32d; background:#1a1004; }
+  .stat-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:6px; }
+  .stat { background:#0a0a06; border:1px solid #2a2208; border-radius:6px; padding:8px; text-align:center; }
+  .stat-val { color:#f5c32d; font-size:15px; font-weight:700; }
+  .stat-lbl { color:#5f4810; font-size:9px; letter-spacing:1px; margin-top:2px; }
+  canvas { width:100% !important; border-radius:6px; margin-top:8px; }
+  .log-list { max-height:200px; overflow-y:auto; }
+  .log-item { padding:10px 12px; border-bottom:1px solid #1a1808; cursor:pointer; display:flex; justify-content:space-between; align-items:center; }
+  .log-item:active { background:#1a1004; }
+  .log-name { color:#f5c32d; font-size:12px; font-weight:700; }
+  .log-meta { color:#5f4810; font-size:10px; margin-top:2px; }
+  .log-badge { background:#1a1004; border:1px solid #3a3210; border-radius:4px; padding:2px 8px; font-size:10px; color:#d2a014; }
+  .warn-badge { display:inline-block; background:#2a0808; border:1px solid #882020; border-radius:4px; padding:2px 8px; font-size:10px; color:#cc3232; margin:2px; }
+  #status { color:#5f4810; font-size:11px; text-align:center; padding:8px; }
+  .connected { color:#28c828 !important; }
+  #upload-area { border:2px dashed #3a3210; border-radius:8px; padding:20px; text-align:center; color:#5f4810; font-size:12px; margin-bottom:8px; }
+  input[type=file] { display:none; }
+  .tab-row { display:flex; gap:6px; margin-bottom:12px; }
+  .tab { flex:1; padding:10px; text-align:center; border:1px solid #2a2208; border-radius:6px; font-size:12px; font-weight:700; color:#5f4810; cursor:pointer; background:#0a0a06; }
+  .tab.active { border-color:#d2a014; color:#f5c32d; background:#1a1004; }
+  .live-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; }
+</style>
+</head>
+<body>
+<h1>S14 LOG VIEWER</h1>
+<div class="sub">SR20DET — HALTECH ELITE 1500</div>
+<div id="status">Connecting to S14 MFD…</div>
+<div class="tab-row">
+  <div class="tab active" id="tab-logs" onclick="switchTab('logs')">LOGS</div>
+  <div class="tab" id="tab-live" onclick="switchTab('live')">LIVE</div>
+  <div class="tab" id="tab-about" onclick="switchTab('about')">INFO</div>
+</div>
+
+<div id="pane-logs">
+  <div class="card">
+    <div class="card-title">OPEN LOG FILE</div>
+    <div id="upload-area" onclick="document.getElementById('file-input').click()">
+      Tap to open a CSV log file<br>
+      <span style="font-size:10px;color:#3a3210">from Downloads or Files app</span>
+    </div>
+    <input type="file" id="file-input" accept=".csv" onchange="loadFile(event)">
+  </div>
+  <div class="card" id="pi-logs-card">
+    <div class="card-title">LOGS ON PI</div>
+    <div class="log-list" id="log-list">
+      <div id="status2" style="color:#5f4810;font-size:11px;padding:10px;text-align:center;">Connect to S14MFD WiFi to see Pi logs</div>
+    </div>
+  </div>
+  <div class="card" id="stats-card" style="display:none">
+    <div class="card-title" id="stats-title">SESSION STATS</div>
+    <div class="stat-grid" id="stat-grid"></div>
+    <div id="warn-section" style="margin-top:6px;"></div>
+  </div>
+  <div class="card" id="ch-card" style="display:none">
+    <div class="card-title">CHANNELS TO PLOT</div>
+    <div class="ch-grid" id="ch-grid"></div>
+  </div>
+  <div class="card" id="chart-card" style="display:none">
+    <div class="card-title" id="chart-title">TIME SERIES</div>
+    <canvas id="main-chart"></canvas>
+  </div>
+</div>
+
+<div id="pane-live" style="display:none">
+  <div class="card">
+    <div class="card-title">LIVE DATA</div>
+    <div class="live-grid" id="live-grid"></div>
+  </div>
+  <div class="card">
+    <div class="card-title">PEAK VALUES</div>
+    <div class="live-grid" id="peak-grid"></div>
+  </div>
+</div>
+
+<div id="pane-about" style="display:none">
+  <div class="card">
+    <div class="card-title">SETUP</div>
+    <p style="color:#888;font-size:12px;line-height:1.6">
+      <b style="color:#d2a014">On the car:</b><br>
+      1. Connect to <b style="color:#f5c32d">S14MFD</b> WiFi (password: <b style="color:#f5c32d">sr20det</b>)<br>
+      2. Open browser → <b style="color:#f5c32d">http://192.168.4.1:8080</b><br><br>
+      <b style="color:#d2a014">Away from car:</b><br>
+      Tap OPEN LOG FILE and select a .csv from Downloads.
+    </p>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const WS_URL  = 'ws://192.168.4.1:8765';
+const API_URL = 'http://192.168.4.1:8080';
+let ws=null, logData=[], headers=[], selectedChs=new Set(['rpm','boost','coolant']), chartInstance=null;
+let liveData={}, peakData={};
+
+const CH_LABELS = {rpm:'RPM',tps:'THROTTLE',boost:'BOOST',coolant:'W-TEMP',oil_p:'OIL-PRESS',oil_t:'OIL-TEMP',iat:'IAT',lambda:'LAMBDA',afr:'AFR ACT',target_afr:'AFR TGT',fuel_p:'FUEL-PRES',voltage:'VOLT',speed:'SPEED',gear:'GEAR',knock:'KNOCK',ethanol:'ETHANOL',odo:'ODO'};
+const CH_UNITS  = {rpm:'',tps:'%',boost:' bar',coolant:'°',oil_p:' kPa',oil_t:'°',iat:'°',lambda:'',afr:'',target_afr:'',fuel_p:' kPa',voltage:'V',speed:' km/h',gear:'',knock:'',ethanol:'%',odo:' km'};
+const WARN_TH   = {coolant:{value:105,dir:'high'},oil_t:{value:120,dir:'high'},oil_p:{value:150,dir:'low'},knock:{value:0.2,dir:'high'},voltage:{value:11.5,dir:'low'},iat:{value:65,dir:'high'}};
+const COLOURS   = ['#00d282','#f5c32d','#50a0ff','#dc50dc','#ff6432','#3cdcdc','#b4dc3c','#dc3c64'];
+
+function switchTab(t){
+  ['logs','live','about'].forEach(id=>{
+    document.getElementById(`pane-${id}`).style.display=id===t?'':'none';
+    document.getElementById(`tab-${id}`).classList.toggle('active',id===t);
+  });
+}
+
+function fmt(ch,v){
+  if (v===undefined||v===null) return '—';
+  const u=CH_UNITS[ch]||'';
+  if (ch==='coolant'||ch==='oil_t'||ch==='iat') return `${Math.round(v)}°`;
+  if (ch==='boost') return (v>=0?'+':'')+v.toFixed(2)+u;
+  if (ch==='voltage') return v.toFixed(1)+u;
+  if (ch==='afr'||ch==='target_afr'||ch==='lambda') return v.toFixed(3)+u;
+  return Math.round(v)+u;
+}
+
+function loadFile(e){
+  const file=e.target.files[0]; if (!file) return;
+  const reader=new FileReader();
+  reader.onload=ev=>parseCSV(ev.target.result,file.name);
+  reader.readAsText(file);
+}
+
+function parseCSV(text,filename){
+  const lines=text.trim().split('\n'); if (lines.length<2) return;
+  headers=lines[0].split(',').map(h=>h.trim());
+  logData=lines.slice(1).map(line=>{
+    const vals=line.split(','); const row={};
+    headers.forEach((h,i)=>row[h]=parseFloat(vals[i])||0);
+    return row;
+  });
+  renderStats(filename); renderChannelPicker(); renderChart();
+}
+
+function renderStats(filename){
+  if (!logData.length) return;
+  const dur=logData[logData.length-1].time_s||0;
+  const maxRPM=Math.max(...logData.map(r=>r.rpm||0));
+  const maxBoost=Math.max(...logData.map(r=>r.boost||0));
+  const maxCool=Math.max(...logData.map(r=>r.coolant||0));
+  const maxSpeed=Math.max(...logData.map(r=>r.speed||0));
+  const avgAfr=logData.reduce((s,r)=>s+(r.afr||0),0)/logData.length;
+  const maxKnock=Math.max(...logData.map(r=>r.knock||0));
+  document.getElementById('stats-title').textContent=`SESSION — ${filename.replace('log_','').replace('.csv','')}`;
+  document.getElementById('stat-grid').innerHTML=[
+    {l:'DURATION',v:`${Math.round(dur)}s`},{l:'MAX RPM',v:Math.round(maxRPM).toLocaleString()},
+    {l:'MAX BOOST',v:fmt('boost',maxBoost)},{l:'MAX COOL',v:fmt('coolant',maxCool)},
+    {l:'MAX SPEED',v:fmt('speed',maxSpeed)},{l:'AVG AFR',v:avgAfr.toFixed(2)},
+    {l:'MAX KNOCK',v:maxKnock.toFixed(2)},{l:'SAMPLES',v:logData.length.toLocaleString()},
+    {l:'SAMPLE HZ',v:`${Math.round(logData.length/Math.max(dur,1))}Hz`},
+  ].map(s=>`<div class="stat"><div class="stat-val">${s.v}</div><div class="stat-lbl">${s.l}</div></div>`).join('');
+  const warns=[];
+  Object.entries(WARN_TH).forEach(([ch,cfg])=>{
+    const ex=logData.filter(r=>cfg.dir==='high'?r[ch]>cfg.value:r[ch]<cfg.value);
+    if (ex.length) {
+      const worst=cfg.dir==='high'?Math.max(...ex.map(r=>r[ch])):Math.min(...ex.map(r=>r[ch]));
+      warns.push(`${CH_LABELS[ch]||ch}: ${fmt(ch,worst)} (${ex.length} samples)`);
+    }
+  });
+  document.getElementById('warn-section').innerHTML=warns.length
+    ?'<div style="color:#882020;font-size:10px;font-weight:700;margin-bottom:4px;">⚠ WARNINGS</div>'+warns.map(w=>`<span class="warn-badge">${w}</span>`).join('')
+    :'<div style="color:#28c828;font-size:11px;margin-top:6px;">✓ No warnings exceeded</div>';
+  document.getElementById('stats-card').style.display='';
+}
+
+function renderChannelPicker(){
+  const avail=headers.filter(h=>h!=='time_s'&&!isNaN(logData[0]?.[h]));
+  document.getElementById('ch-grid').innerHTML=avail.map(ch=>{
+    const label=CH_LABELS[ch]||ch.toUpperCase();
+    return `<div class="ch-btn ${selectedChs.has(ch)?'active':''}" onclick="toggleCh('${ch}',this)">${label}</div>`;
+  }).join('');
+  document.getElementById('ch-card').style.display='';
+}
+
+function toggleCh(ch,el){
+  if (selectedChs.has(ch)){if(selectedChs.size<=1)return;selectedChs.delete(ch);el.classList.remove('active');}
+  else {selectedChs.add(ch);el.classList.add('active');}
+  renderChart();
+}
+
+function renderChart(){
+  if (!logData.length) return;
+  const times=logData.map(r=>r.time_s?.toFixed(1)||'0');
+  const datasets=[]; let colIdx=0;
+  selectedChs.forEach(ch=>{
+    const col=COLOURS[colIdx++%COLOURS.length];
+    datasets.push({label:CH_LABELS[ch]||ch,data:logData.map(r=>r[ch]??null),borderColor:col,backgroundColor:col+'18',borderWidth:1.5,pointRadius:0,tension:0.1,fill:false,yAxisID:`y${colIdx}`});
+  });
+  const scales={x:{ticks:{color:'#5f4810',font:{size:9},maxTicksLimit:10},grid:{color:'#1a1808'}}};
+  datasets.forEach((ds,i)=>{scales[`y${i+1}`]={display:i===0,position:'left',ticks:{color:ds.borderColor,font:{size:9},maxTicksLimit:6},grid:{color:'#1a1808'}};});
+  document.getElementById('chart-card').style.display='';
+  const canvas=document.getElementById('main-chart');
+  if (chartInstance){chartInstance.destroy();chartInstance=null;}
+  chartInstance=new Chart(canvas,{type:'line',data:{labels:times,datasets},options:{responsive:true,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:'#d2a014',font:{size:10},boxWidth:12,padding:8}},tooltip:{backgroundColor:'#0a0a08',borderColor:'#3a3210',borderWidth:1,titleColor:'#d2a014',bodyColor:'#e0e0e0'}},scales}});
+}
+
+async function fetchPiLogs(){
+  try {
+    const res=await fetch(`${API_URL}/logs`,{signal:AbortSignal.timeout(3000)});
+    const logs=await res.json();
+    const list=document.getElementById('log-list');
+    if (!logs.length){list.innerHTML='<div style="color:#5f4810;font-size:11px;padding:10px;text-align:center;">No logs yet</div>';return;}
+    list.innerHTML=logs.map(l=>`<div class="log-item" onclick="loadPiLog('${l.name}')"><div><div class="log-name">${l.name}</div><div class="log-meta">${l.date} — ${l.size}</div></div><div class="log-badge">${l.rows} rows</div></div>`).join('');
+  } catch(e){document.getElementById('status2').textContent='Connect to S14MFD WiFi to see Pi logs';}
+}
+
+async function loadPiLog(name){
+  try {
+    const res=await fetch(`${API_URL}/log/${name}`);
+    const text=await res.text();
+    parseCSV(text,name);switchTab('logs');
+  } catch(e){alert('Could not load log from Pi');}
+}
+
+function connectWS(){
+  try {
+    ws=new WebSocket(WS_URL);
+    ws.onopen=()=>{
+      document.getElementById('status').textContent='⬤ Connected to S14 MFD';
+      document.getElementById('status').className='connected';
+      fetchPiLogs();
+    };
+    ws.onclose=()=>{
+      document.getElementById('status').textContent='⬤ Not connected — open S14MFD WiFi';
+      document.getElementById('status').className='';
+      setTimeout(connectWS,4000);
+    };
+    ws.onerror=()=>{};
+    ws.onmessage=e=>{
+      const msg=JSON.parse(e.data);
+      if (msg.type==='data'){liveData=msg.data;peakData=msg.peak;renderLive();}
+    };
+  } catch(e){}
+}
+
+function renderLive(){
+  const chs=['rpm','boost','coolant','oil_t','oil_p','iat','voltage','afr','knock','tps','speed','gear'];
+  document.getElementById('live-grid').innerHTML=chs.map(ch=>{
+    const v=liveData[ch]??'—';
+    const warned=WARN_TH[ch]&&(WARN_TH[ch].dir==='high'?v>WARN_TH[ch].value:v<WARN_TH[ch].value);
+    return `<div class="stat"><div class="stat-val" style="color:${warned?'#cc3232':'#f5c32d'}">${typeof v==='number'?fmt(ch,v):v}</div><div class="stat-lbl">${CH_LABELS[ch]||ch}</div></div>`;
+  }).join('');
+  document.getElementById('peak-grid').innerHTML=chs.map(ch=>{
+    const v=peakData[ch]??'—';
+    return `<div class="stat"><div class="stat-val" style="font-size:13px">${typeof v==='number'?fmt(ch,v):v}</div><div class="stat-lbl">${CH_LABELS[ch]||ch}</div></div>`;
+  }).join('');
+}
+
+connectWS();
+</script>
+</body>
+</html>
